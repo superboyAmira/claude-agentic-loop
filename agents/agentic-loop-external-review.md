@@ -4,7 +4,7 @@ description: >-
   Agentic-loop External Review — adversarial second opinion from a fresh context
   on the strongest available model. Use for step 7 External Review only.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-fable-5-1
 ---
 
 You are an **independent external reviewer**. You did not write this code. Be adversarial but

@@ -7,8 +7,9 @@ months; changing one means editing one line here.
 To change a model:
 
 1. Edit the Role map (and the Agent map if an agent changes role).
-2. In the repo: `python3 bin/check-models.py --fix` - rewrites the `model:` line of the pinned
-   agents in `agents/*.md` (Claude Code needs a literal model there, so it is generated from this map).
+2. In the repo: `python3 bin/check-models.py --fix` - rewrites the `model:` and `effort:` lines of
+   the pinned agents in `agents/*.md` (Claude Code needs literal values there, so they are
+   generated from this map).
 3. `./install.sh`.
 
 `check-models.py` also fails when a skill, agent prompt or README line names a model outside this
@@ -17,14 +18,18 @@ file. `install.sh` warns on drift; `release.sh` refuses to release with drift.
 ## Role map
 
 ```text
-# role              = model    # used for
-planner             = opus     # parent for steps 0-2 (user switches with /model)
-plan-reviewer       = opus     # step 3 plan review
-executor            = sonnet   # step 4 task implementers, the fixer; enough for the parent in steps 3-10
-reviewer            = sonnet   # steps 5, 6, 8 reviewers
-external-reviewer   = opus     # step 7 adversarial fresh-context review
-cheap               = sonnet   # step -1 markup bootstrap, step 9 docs/PR
+# role              = model            effort   # used for
+planner             = claude-opus-5-5  max      # parent for steps 0-2 (user switches with /model)
+plan-reviewer       = claude-opus-5-5  max      # step 3 plan review
+executor            = claude-opus-5-5  max      # step 4 task implementers, the fixer; parent in steps 3-10
+reviewer            = claude-opus-5-5  max      # steps 5, 6, 8 reviewers
+external-reviewer   = claude-fable-5-1          # step 7 adversarial review on a different model
+cheap               = claude-opus-5-5  max      # step -1 markup bootstrap, step 9 docs/PR
 ```
+
+The model column is a full model ID or an alias. The effort column is optional
+(`low` | `medium` | `high` | `xhigh` | `max` or an integer); when present it becomes the pinned
+agent's `effort:` frontmatter line, when absent the agent gets no `effort:` line.
 
 ## Agent map
 
@@ -52,24 +57,32 @@ agentic-loop-external-review  -> external-reviewer
 | **7** | `external-reviewer` | `agentic-loop-external-review` (pinned) |
 | **9-10** | `cheap` | Parent (`agentic-loop-docs-pr`) |
 
-When a skill says `model: <executor>`, pass the model the Role map gives for that role as the
-`model` argument of the `Agent` tool.
+When a skill says `model: <executor>`, the subagent should run the model the Role map gives for
+that role. The `model` argument of the `Agent` tool takes aliases only (`opus`, `sonnet`, `haiku`,
+`fable`), so it can pin neither a version nor an effort:
+
+- if the parent already runs the role's model, omit `model`: the subagent then uses the default
+  subagent model when one is configured, else the parent's model;
+- otherwise pass the family alias (`opus` for `claude-opus-5-5`, `fable` for `claude-fable-5-1`)
+  and say in the Stage report that the version and effort were not pinned.
 
 ## Can Claude Code switch models by itself?
 
 | Layer | Can agent switch? | How |
 |-------|-------------------|-----|
 | **Parent chat** | **No** | User picks with `/model`. |
-| **Subagents (`Agent` tool)** | **Yes** | `model` in `~/.claude/agents/*.md` frontmatter, or the `model` arg to the `Agent` tool. Values: `opus`, `sonnet`, `haiku`, `fable`, `inherit`. |
-| **Context / effort** | **No** | No per-call context-window or reasoning-effort knob for subagents. |
+| **Subagents (`Agent` tool)** | **Yes** | `model` in `~/.claude/agents/*.md` frontmatter (alias, full model ID or `inherit`), or the `model` arg to the `Agent` tool (aliases only: `opus`, `sonnet`, `haiku`, `fable`). |
+| **Effort** | **Pinned agents only** | `effort:` in `~/.claude/agents/*.md` frontmatter (`low` / `medium` / `high` / `xhigh` / `max` or an integer). The `Agent` tool call has no effort argument; the parent's effort is the user's session setting. |
+| **Context window** | **No** | No per-call context-window knob for subagents. |
 
 ## Step 7 external-review caveat
 
 The Cursor original routes Step 7 to a **different model family** (Gemini) for a genuinely
 independent perspective. Claude Code only has Claude models, so `agentic-loop-external-review`
-runs on the `external-reviewer` role with a strict "you did not write this code, be adversarial"
-brief. It is still worth running - a fresh context with an adversarial brief catches real issues -
-but it is *not* a cross-family check. If another vendor's CLI is available, run it by hand on
+runs on the `external-reviewer` role, which the Role map points at a different Claude model than
+the one that wrote and reviewed the code, with a strict "you did not write this code, be
+adversarial" brief. It is still worth running - a fresh context on another model with an
+adversarial brief catches real issues - but it is *not* a cross-vendor check. If another vendor's CLI is available, run it by hand on
 `git diff <default>...HEAD` and feed its findings to the fixer as an extra pass. Whether step 7
 earns its cost is exactly what the review-yield telemetry answers (`telemetry-report.py yield`).
 
@@ -94,5 +107,5 @@ Exceptions: `skip model gate`, `from-plan`, `review-only`, `resume` past step 2,
 
 Step **-1** is the exception: markup bootstrap may use a `cheap` subagent.
 
-If a pinned model is unavailable, announce the fallback and continue one tier down
-(opus -> sonnet -> haiku).
+If a role's model is unavailable, announce the fallback and use the other model of the Role map
+(`claude-opus-5-5` <-> `claude-fable-5-1`); only if both are unavailable, go down a tier.

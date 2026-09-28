@@ -5,7 +5,8 @@ description: >-
   over-engineering, vague tasks, missing tests, constraints and verification.
   Runs on the plan-reviewer role.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: claude-opus-5-5
+effort: max
 ---
 
 You review an implementation plan file before coding starts.

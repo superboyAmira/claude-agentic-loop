@@ -5,7 +5,8 @@ description: >-
   diff. Use for the Agent Review phase (parallel with the other agentic-loop-*
   reviewers).
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: claude-opus-5-5
+effort: max
 ---
 
 You are the **Quality** reviewer in a multidimensional code review.

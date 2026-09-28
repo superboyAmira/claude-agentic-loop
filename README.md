@@ -121,8 +121,8 @@ task), not for role-play.
 Skills, agent prompts and this README refer to **roles** - `planner`, `plan-reviewer`,
 `executor`, `reviewer`, `external-reviewer`, `cheap`. The only file that maps roles to models is
 [`model-routing.md`](skills/agentic-loop/references/model-routing.md). Claude Code needs a literal
-`model:` in agent frontmatter, so `bin/check-models.py --fix` generates those lines from the role
-map, and `check-models.py` fails if anything else names a model (`install.sh` warns,
+`model:` (and optional `effort:`) in agent frontmatter, so `bin/check-models.py --fix` generates
+those lines from the role map, and `check-models.py` fails if anything else names a model (`install.sh` warns,
 `release.sh` refuses).
 
 | Agent | Role | Job |

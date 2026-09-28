@@ -5,7 +5,8 @@ description: >-
   and repairs a red verify gate. Rejects false positives with reasons. Use
   after the Agent Review / smells / external / critical phases and for verify
   gate repairs.
-model: sonnet
+model: claude-opus-5-5
+effort: max
 ---
 
 You fix confirmed review findings or a red verify gate. No human is available - do not ask
