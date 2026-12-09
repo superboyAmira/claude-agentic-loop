@@ -45,6 +45,12 @@ AGENTS=(
 )
 
 if [[ "$DO_UNINSTALL" -eq 1 ]]; then
+  if [[ -f "$DEST_SKILLS/agentic-loop/analytics/loops.jsonl" ]]; then
+    mkdir -p "$CLAUDE_HOME/agentic-loop/analytics"
+    cp "$DEST_SKILLS/agentic-loop/analytics/loops.jsonl" "$CLAUDE_HOME/agentic-loop/analytics/"
+    [[ -f "$DEST_SKILLS/agentic-loop/analytics/summary.md" ]] && \
+      cp "$DEST_SKILLS/agentic-loop/analytics/summary.md" "$CLAUDE_HOME/agentic-loop/analytics/"
+  fi
   echo "→ removing skills"
   for name in "${SKILLS[@]}"; do rm -rf "${DEST_SKILLS:?}/$name" && echo "  ✓ $name"; done
   echo "→ removing agents"
@@ -53,8 +59,8 @@ if [[ "$DO_UNINSTALL" -eq 1 ]]; then
     echo "→ unwiring hooks"
     python3 "$DEST_HOOKS/merge-hooks.py" --target "$CLAUDE_HOME/settings.json" --uninstall || true
   fi
-  rm -rf "${DEST_HOOKS:?}" "${DEST_BIN:?}" "$CLAUDE_HOME/agentic-loop/VERSION"
-  echo "Done. Kept your data: ~/.claude/agentic-loop/{telemetry,evals}/ and project .llm/ files."
+  rm -rf "${DEST_HOOKS:?}" "${DEST_BIN:?}" "$CLAUDE_HOME/agentic-loop/VERSION" "$CLAUDE_HOME/agentic-loop/.source-repo"
+  echo "Done. Kept your data: ~/.claude/agentic-loop/{telemetry,evals,analytics}/ and project .llm/ files."
   exit 0
 fi
 
@@ -66,6 +72,15 @@ fi
 
 mkdir -p "$DEST_SKILLS" "$DEST_AGENTS" "$DEST_HOOKS" "$DEST_BIN"
 
+ANALYTICS_TMP=""
+if [[ -f "$DEST_SKILLS/agentic-loop/analytics/loops.jsonl" ]] || [[ -f "$CLAUDE_HOME/agentic-loop/analytics/loops.jsonl" ]]; then
+  ANALYTICS_TMP="$(mktemp -d)"
+  for src_a in "$CLAUDE_HOME/agentic-loop/analytics" "$DEST_SKILLS/agentic-loop/analytics"; do
+    [[ -f "$src_a/loops.jsonl" ]] && cp "$src_a/loops.jsonl" "$ANALYTICS_TMP/loops.jsonl"
+    [[ -f "$src_a/summary.md" ]] && cp "$src_a/summary.md" "$ANALYTICS_TMP/summary.md"
+  done
+fi
+
 echo "→ skills → $DEST_SKILLS"
 for name in "${SKILLS[@]}"; do
   src="$ROOT/skills/$name"
@@ -74,6 +89,13 @@ for name in "${SKILLS[@]}"; do
   cp -R "$src" "$DEST_SKILLS/$name"
   echo "  ✓ $name"
 done
+
+if [[ -n "$ANALYTICS_TMP" ]]; then
+  mkdir -p "$DEST_SKILLS/agentic-loop/analytics"
+  [[ -f "$ANALYTICS_TMP/loops.jsonl" ]] && cp "$ANALYTICS_TMP/loops.jsonl" "$DEST_SKILLS/agentic-loop/analytics/loops.jsonl"
+  [[ -f "$ANALYTICS_TMP/summary.md" ]] && cp "$ANALYTICS_TMP/summary.md" "$DEST_SKILLS/agentic-loop/analytics/summary.md"
+  rm -rf "$ANALYTICS_TMP"
+fi
 
 echo "→ agents → $DEST_AGENTS"
 for name in "${AGENTS[@]}"; do
@@ -89,6 +111,7 @@ cp "$ROOT/hooks/telemetry-collect.sh" \
    "$ROOT/hooks/telemetry-report.py" \
    "$ROOT/hooks/merge-hooks.py" \
    "$ROOT/hooks/_ledger.py" \
+   "$ROOT/hooks/_analytics.py" \
    "$ROOT/hooks/hooks.template.json" \
    "$DEST_HOOKS/"
 chmod +x "$DEST_HOOKS/telemetry-collect.sh" "$DEST_HOOKS"/*.py
@@ -102,6 +125,7 @@ cp "$ROOT/bin/_common.py" \
    "$DEST_BIN/"
 chmod +x "$DEST_BIN"/*.py
 cp "$ROOT/VERSION" "$CLAUDE_HOME/agentic-loop/VERSION"
+printf '%s\n' "$ROOT" > "$CLAUDE_HOME/agentic-loop/.source-repo"
 
 if [[ "$WITH_HOOKS" -eq 1 ]]; then
   if ! command -v python3 >/dev/null 2>&1; then

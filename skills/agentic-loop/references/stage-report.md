@@ -62,7 +62,9 @@ T=~/.claude/agentic-loop/hooks/telemetry-report.py
 python3 $T mark "Step 6 · Code smells"                   # at step start
 python3 $T report --step 6 --name "Code smells"          # at step end
 python3 $T findings --step 6 --reviewer smells --total 4 --accepted 1 --rejected 3   # review steps
-python3 $T summary                                       # before Docs & PR
+python3 $T summary                                       # before Docs & PR / stop
+python3 $T record-loop                                   # after the loop: write anonymized metrics to skill dir
+python3 $T analytics                                     # inspect anonymized cross-project skill metrics
 python3 $T yield                                         # review yield across all runs
 python3 $T status                                        # sanity check
 ```
@@ -128,3 +130,21 @@ session transcript the loop used (a resumed loop spans several).
 ```
 
 Do not skip the summary because tokens are missing — still show wall time and subagent counts.
+
+## Post-loop anonymized skill analytics (after every loop, project-independent)
+
+Right after printing the Loop cost summary (whether the loop finished at Step 10, stopped after
+`review-only` / `from-plan`, or hit `blocked`), record one **strictly anonymized** run entry inside
+the skill directory (`~/.claude/skills/agentic-loop/analytics/{loops.jsonl,summary.md}`):
+
+```bash
+python3 ~/.claude/agentic-loop/hooks/telemetry-report.py record-loop
+# or, when the user stops cleanly before Step 10:
+python3 ~/.claude/agentic-loop/hooks/telemetry-report.py record-loop --status stopped
+```
+
+`loop-state.py done` and `loop-state.py block` invoke this automatically and deduplicate by an
+opaque `run_id`, so re-running `record-loop` updates the run's entry in place. Zero project names,
+paths, branches, plan titles, filenames, or free-text findings are written — allowing the skill
+itself to be analyzed and optimized (`telemetry-report.py analytics` or reading
+`skills/agentic-loop/analytics/summary.md`) without opening any working project repositories.

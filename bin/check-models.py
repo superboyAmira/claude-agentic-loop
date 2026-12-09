@@ -113,6 +113,8 @@ def scan_mentions(root: Path) -> list:
     for f in files:
         if f.resolve() == (root / ROUTING).resolve():
             continue
+        if f.parent.name == "analytics" and f.name != "README.md":
+            continue
         in_fm = f.parent.name == "agents"
         for n, line in enumerate(f.read_text().splitlines(), start=1):
             if in_fm and n > 1 and line.strip() == "---":

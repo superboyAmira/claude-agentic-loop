@@ -62,9 +62,15 @@ always exits `0` so a broken collector can never block the agent.
 - `~/.claude/agentic-loop/telemetry/<project>-<hash>/events.jsonl` otherwise
 - `$CLAUDE_LOOP_TELEMETRY_DIR` overrides both (the eval harness uses this)
 - Review yield across all projects: `~/.claude/agentic-loop/telemetry/review-yield.jsonl`
+- **Skill-level anonymized loop analytics** (inside the skill directory, across all projects):
+  `~/.claude/skills/agentic-loop/analytics/{loops.jsonl,summary.md}` (and mirrored to
+  `<repo>/skills/agentic-loop/analytics/` when installed from a local clone, overridable via
+  `$CLAUDE_LOOP_ANALYTICS_DIR`). Strictly whitelisted scalar/enum fields — zero project names,
+  paths, branches, slugs, filenames, or free-text findings.
 
 The ledger is never committed: `.gitignore` lists `.llm/telemetry/`, and the collector drops a
-self-ignoring `.gitignore` (`*`) into the directory.
+self-ignoring `.gitignore` (`*`) into the directory. Inside `skills/agentic-loop/analytics/`, a
+`.gitignore` ignores `*.jsonl*` and `summary.md` while keeping `README.md` tracked.
 
 ## Use it during the loop
 
@@ -74,6 +80,8 @@ python3 $T mark "Step 6 · Code smells"               # at the start of each ste
 python3 $T report --step 6 --name "Code smells"      # when the step ends -> chat + telemetry.md
 python3 $T findings --step 6 --reviewer smells --total 4 --accepted 1   # after each review fixer
 python3 $T summary                                   # before Docs & PR / stop (--json for scripts)
+python3 $T record-loop                               # post-loop: write anonymized run into skill dir
+python3 $T analytics                                 # inspect anonymized cross-project skill analytics
 python3 $T yield                                     # which reviewers earn their cost
 python3 $T status                                    # sanity check that hooks are firing
 ```

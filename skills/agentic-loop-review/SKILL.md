@@ -96,7 +96,7 @@ Before each iteration: `$S bump review_iterations --scope 5` (exit 3 -> stop cyc
 1. Collect **full** outputs (do not filter or dismiss).
 2. All five clean (`NO ISSUES FOUND`) -> phase done.
 3. Else fixer -> gate -> yield telemetry.
-4. **No progress** (the fixer fixed nothing) -> phase done.
+4. **No progress** (the fixer fixed nothing) **or** only `MINOR`/`NIT` findings were raised in this round (minors/nits fixed once) -> phase done.
 5. Otherwise next iteration, all five reviewers again.
 
 Stopped by the cap or no progress with findings left -> list the leftovers to the user, record

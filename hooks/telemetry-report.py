@@ -6,6 +6,8 @@
   telemetry-report.py findings --step 5 --reviewer quality --total 6 --accepted 2 --rejected 4
   telemetry-report.py yield [--project NAME] [--include-evals]
   telemetry-report.py summary [--json]
+  telemetry-report.py record-loop [--status done|stopped|blocked] [--root DIR] [--quiet]
+  telemetry-report.py analytics [--json] [--include-evals] [--since-version VER] [--last N]
   telemetry-report.py status
 
 Reads the transcript JSONL that the SessionStart hook recorded in <ledger>/session.json,
@@ -611,6 +613,46 @@ def cmd_status(args):
         except ValueError:
             pass
     print(f"hooks wired     : {'yes (~/.claude/settings.json)' if wired else 'NO - run install.sh from the repo clone'}")
+    try:
+        from _analytics import load_all_records
+        from _ledger import analytics_dirs
+        adirs = analytics_dirs()
+        arecs = load_all_records(adirs)
+        print(f"skill analytics : {', '.join(str(x) for x in adirs)} ({len(arecs)} anonymized loop(s))")
+    except Exception:
+        pass
+    return 0
+
+
+def cmd_record_loop(args):
+    from _analytics import record_loop
+    root = Path(args.root).expanduser() if args.root else None
+    rec, written = record_loop(root=root, status_override=args.status, reporter=sys.modules[__name__])
+    if not args.quiet:
+        dests = ", ".join(str(d / "loops.jsonl") for d in written) or "(no writable analytics dir)"
+        tok = rec["tokens"]["total"] if rec["tokens"]["available"] else None
+        tok_s = f"{tok:,} tok" if tok is not None else "tokens n/a"
+        print(f"recorded anonymized loop {rec['run_id']} ({rec['status']}, {len(rec['steps'])} step(s), "
+              f"wall {fmt_dur(rec['session_wall_s'])}, {tok_s}) -> {dests}")
+    return 0 if written else 1
+
+
+def cmd_analytics(args):
+    from _analytics import load_all_records, render_summary_md
+    from _ledger import analytics_dirs
+    adirs = analytics_dirs()
+    rows = load_all_records(adirs)
+    rows = [r for r in rows if args.include_evals or not r.get("eval")]
+    if args.since_version:
+        rows = [r for r in rows if (r.get("skill_version") or "") >= args.since_version]
+    if args.last and args.last > 0:
+        rows = rows[-args.last:]
+    if args.json:
+        print(json.dumps({"analytics_dirs": [str(d) for d in adirs], "count": len(rows), "loops": rows},
+                         indent=2, ensure_ascii=False))
+        return 0
+    print(render_summary_md(rows, include_evals=True))
+    print(f"- source: {', '.join(str(d / 'loops.jsonl') for d in adirs)}")
     return 0
 
 
@@ -641,6 +683,17 @@ def main():
     p = sub.add_parser("summary")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_summary)
+    p = sub.add_parser("record-loop", help="write anonymized post-loop telemetry into the skill analytics dir")
+    p.add_argument("--status", choices=("done", "stopped", "blocked"), default=None)
+    p.add_argument("--root", default=None, help="project root (default: git toplevel of cwd)")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(fn=cmd_record_loop)
+    p = sub.add_parser("analytics", help="aggregate anonymized cross-project loop analytics from the skill dir")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--include-evals", action="store_true")
+    p.add_argument("--since-version", default=None)
+    p.add_argument("--last", type=int, default=None, help="only the last N recorded loops")
+    p.set_defaults(fn=cmd_analytics)
     p = sub.add_parser("status")
     p.set_defaults(fn=cmd_status)
     args = ap.parse_args()

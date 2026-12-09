@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,8 +81,10 @@ def cmd_init(args, root: Path) -> int:
         archived = path.with_name(f"loop-state.{now_iso().replace(':', '')}.json")
         path.rename(archived)
         print(f"archived previous state -> {archived.relative_to(root)}")
+    run_id = uuid.uuid4().hex[:12]
     st = {
         "schema": 1,
+        "run_id": run_id,
         "session": args.session,
         "session_dir": f"docs/agentic/{args.session}",
         "plan": args.plan,
@@ -100,7 +103,8 @@ def cmd_init(args, root: Path) -> int:
         "created": now_iso(),
     }
     save(root, st)
-    print(f"initialised {path.relative_to(root)} (session {args.session}, entry {args.entry})")
+    append_ledger_event(root, {"type": "loop_init", "run_id": run_id, "entry": args.entry})
+    print(f"initialised {path.relative_to(root)} (session {args.session}, entry {args.entry}, run {run_id})")
     if git(root, "rev-parse", "--is-inside-work-tree") == "true" and \
             git(root, "check-ignore", "-q", str(path.relative_to(root))) is None:
         print("WARNING: .llm/loop-state.json is not gitignored. Add to .gitignore:\n"
@@ -268,9 +272,22 @@ def _set_status(root: Path, status: str, reason: str | None) -> None:
     save(root, st)
 
 
+def _record_skill_analytics(root: Path, status: str, verbose: bool = False) -> None:
+    """Best-effort: write anonymized loop metrics into the skill analytics dir."""
+    try:
+        from _analytics import record_loop  # hooks/_analytics.py
+        rec, written = record_loop(root=root, status_override=status)
+        if verbose and written:
+            dests = ", ".join(str(d / "loops.jsonl") for d in written)
+            print(f"anonymized loop analytics ({rec['run_id']}) -> {dests}")
+    except Exception:
+        pass
+
+
 def cmd_block(args, root: Path) -> int:
     _set_status(root, "blocked", args.reason)
     print(f"blocked: {args.reason}")
+    _record_skill_analytics(root, "blocked")
     return 0
 
 
@@ -283,6 +300,7 @@ def cmd_await(args, root: Path) -> int:
 def cmd_done(args, root: Path) -> int:
     _set_status(root, "done", None)
     print("loop marked done")
+    _record_skill_analytics(root, "done", verbose=True)
     return 0
 
 
@@ -341,12 +359,17 @@ def main() -> int:
     p.set_defaults(fn=cmd_set)
 
     p = sub.add_parser("open")
-    p.add_argument("action", choices=("add", "close"))
-    p.add_argument("text", nargs="?", help="summary (add) or finding number (close)")
-    p.add_argument("--step")
-    p.add_argument("--severity", choices=("CRITICAL", "MAJOR", "MINOR", "NIT"))
-    p.add_argument("--reason")
-    p.set_defaults(fn=cmd_open)
+    open_sub = p.add_subparsers(dest="action", required=True)
+    p_add = open_sub.add_parser("add")
+    p_add.add_argument("text", help="finding summary")
+    p_add.add_argument("--step")
+    p_add.add_argument("--severity", choices=("CRITICAL", "MAJOR", "MINOR", "NIT"))
+    p_add.set_defaults(fn=cmd_open)
+    p_close = open_sub.add_parser("close")
+    p_close.add_argument("text", nargs="?", help="finding number")
+    p_close.add_argument("--step")
+    p_close.add_argument("--reason")
+    p_close.set_defaults(fn=cmd_open)
 
     p = sub.add_parser("block")
     p.add_argument("reason")

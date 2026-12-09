@@ -18,7 +18,7 @@ itself inspired by [umputun/cc-thingz](https://github.com/umputun/cc-thingz).
 -1 Markup bootstrap (if needed)
 -> 0 Index -> 1 Brainstorm -> 2 Plan Make -> 3 Plan Review -> 4 Plan Exec
 -> 4.5 Verify gate -> 5 Agent Review -> 6 Code Smells -> 7 External Review
--> 8 Critical Review -> 9 Docs & PR -> 10 Human Review
+-> 8 Critical Review -> 9 Docs & PR -> 10 Human Review (+ anonymized skill analytics)
 ```
 
 ## Required reading
@@ -59,7 +59,7 @@ model-routing.md (Claude Code cannot switch the *parent* model; subagents pin th
 | 4.5 | Verify gate | [verify-gate.md](references/verify-gate.md): `verify-gate.py run --label 4.5` + repair loop | no model |
 | 5-8 | Reviews | `agentic-loop-review` skill | `reviewer` + `external-reviewer`; gate after every fixer |
 | 9 | Docs & PR | `agentic-loop-docs-pr` skill | `cheap`; gate `check` before push |
-| 10 | Human Review | Stop; hand off | — |
+| 10 | Human Review + Skill Analytics | `telemetry-report.py record-loop`; stop & hand off | — |
 
 **Entry shortcuts** (argument to `/agentic-loop`):
 
@@ -103,8 +103,17 @@ Example:
 - next: continue Q&A -> design -> plan-make
 ```
 
-After the last completed step, print the **Loop cost summary** (`telemetry-report.py summary`)
-and persist it to `docs/agentic/<session>/telemetry.md`.
+After the last completed step (Step 10, `eval` end, or when the user stops after an earlier phase),
+print the **Loop cost summary** (`telemetry-report.py summary`), persist it to
+`docs/agentic/<session>/telemetry.md`, and run the **anonymized skill analytics checkpoint**:
+
+```bash
+python3 ~/.claude/agentic-loop/hooks/telemetry-report.py record-loop
+```
+
+(`loop-state.py done` and `loop-state.py block` also run it automatically, deduplicated by `run_id`;
+calling `record-loop --status stopped` explicitly when the user stops early ensures partial/review-only
+loops are captured too — see [analytics/README.md](analytics/README.md).)
 
 ## Manifest + gitignore (mandatory)
 
@@ -157,7 +166,7 @@ entries, Stage report, then continue.
 ## Step 4.5 - Verify gate
 
 Blocking. `verify-gate.py run --label 4.5`; red -> repair loop (fixer with the failing tails,
-`verify_repairs` cap 3, then escalate). Step 5 starts only when `verify-gate.py check` exits 0.
+`verify_repairs` cap 2, then escalate). Step 5 starts only when `verify-gate.py check` exits 0.
 The same gate runs after every fixer in steps 5-8 and before push in step 9.
 
 ## Documentation mandate

@@ -30,7 +30,7 @@ python3 $S show --json     # raw state
   "gates_passed": ["plan-review", "verify@4.5"],
   "verify": {"status": "pass", "at": "...", "fingerprint": "…", "failed": []},
   "counters": {"verify_repairs": {"4.5": 1}, "review_iterations": {"5": 2}},
-  "limits": {"verify_repairs": 3, "...": 0},
+  "limits": {"verify_repairs": 2, "...": 0},
   "open_findings": [{"n": 1, "step": "7", "severity": "MAJOR", "summary": "...", "status": "open"}],
   "blocked_reason": null
 }

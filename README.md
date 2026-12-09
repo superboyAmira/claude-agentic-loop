@@ -68,7 +68,7 @@ cheap. `bin/verify-gate.py` runs the project's build / vet / lint / test command
 results to `.llm/verify/last.json`, and exits non-zero on red. Step 5 never starts on red;
 neither does any later review phase or the PR. A green run goes stale as soon as code changes
 (tree fingerprint), and only the orchestrator's gate run counts - a subagent saying "tests pass"
-does not. Red -> fixer with the failing output -> re-run, at most 3 times, then it asks you.
+does not. Red -> fixer with the failing output -> re-run, at most 2 times, then it asks you.
 
 ### Caps and termination conditions
 
@@ -160,6 +160,8 @@ python3 $T status
 python3 $T mark   "Step 4 · Plan Exec"
 python3 $T report --step 4 --name "Plan Exec"
 python3 $T summary            # per-step wall, parent + subagent tokens, findings, gate runs
+python3 $T record-loop        # post-loop: write anonymized run metrics into skill analytics/
+python3 $T analytics          # aggregated cross-project bottlenecks from skill analytics/
 python3 $T yield              # review acceptance rate per reviewer, across all projects
 ```
 
@@ -174,6 +176,13 @@ Ledger location: `<project>/.llm/telemetry/` when `.llm/` exists, else
 `~/.claude/agentic-loop/telemetry/<project>-<hash>/`, overridable with
 `$CLAUDE_LOOP_TELEMETRY_DIR`. Never committed (`.gitignore` + a self-ignoring
 `.gitignore` in the dir).
+
+After every loop (`loop-state.py done` / `block` or explicit `telemetry-report.py record-loop`),
+a strictly anonymized record (zero project names, paths, branches, plan text, or code) is upserted
+into `~/.claude/skills/agentic-loop/analytics/{loops.jsonl,summary.md}` (and mirrored into
+`skills/agentic-loop/analytics/` of the local clone), so the skill itself can be analyzed and
+optimized without opening any working project repositories (see
+[`skills/agentic-loop/analytics/README.md`](skills/agentic-loop/analytics/README.md)).
 
 ## Project files the loop maintains
 
@@ -223,7 +232,7 @@ claude-agentic-loop/
 ├── README.md
 ├── LICENSE
 ├── skills/
-│   ├── agentic-loop/SKILL.md + references/{model-routing,limits,verify-gate,loop-state,
+│   ├── agentic-loop/SKILL.md + analytics/ + references/{model-routing,limits,verify-gate,loop-state,
 │   │                          context-discipline,stage-report,session-docs,step-minus-one,telemetry-hooks}.md
 │   ├── agentic-loop-brainstorm/SKILL.md
 │   ├── agentic-loop-plan-make/SKILL.md + references/plan-template.md
@@ -240,7 +249,8 @@ claude-agentic-loop/
 ├── evals/README.md                   (eval harness guide; cases live in ~/.claude, not here)
 └── hooks/
     ├── telemetry-collect.sh / .py    (hook entrypoint)
-    ├── telemetry-report.py           (mark / report / findings / yield / summary / status)
+    ├── telemetry-report.py           (mark / report / findings / yield / summary / record-loop / analytics / status)
+    ├── _analytics.py                 (strictly anonymized cross-project loop analytics)
     ├── merge-hooks.py                (settings.json wiring, --uninstall)
     ├── _ledger.py                    (shared ledger-path logic)
     └── hooks.template.json

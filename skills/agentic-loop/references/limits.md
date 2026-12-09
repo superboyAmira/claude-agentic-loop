@@ -14,10 +14,10 @@ This table is the single source of truth: `loop-state.py` parses it (rows of the
 |-----|-----|--------|-----------|--------|
 | `plan_review_rounds` | 2 | step 3 `NEEDS REVISION` -> revise -> re-review rounds | `3` | escalate |
 | `task_retries` | 1 | fresh-subagent retries of one plan task | `task-N` | escalate |
-| `task_loop_iterations` | 50 | task subagents spawned in step 4 | `4` | escalate |
-| `verify_repairs` | 3 | fixer runs spent turning a red gate green | gate label (`4`, `4.5`, `5`…`9`) | escalate |
-| `review_iterations` | 5 | step 5 reviewers -> fixer cycles | `5` | stop cycling, record leftovers, continue |
-| `external_iterations` | 5 | step 7 review -> fixer cycles | `7` | stop cycling, record leftovers, continue |
+| `task_loop_iterations` | 20 | task subagents spawned in step 4 | `4` | escalate |
+| `verify_repairs` | 2 | fixer runs spent turning a red gate green | gate label (`4`, `4.5`, `5`…`9`) | escalate |
+| `review_iterations` | 2 | step 5 reviewers -> fixer cycles | `5` | stop cycling, record leftovers, continue |
+| `external_iterations` | 2 | step 7 review -> fixer cycles | `7` | stop cycling, record leftovers, continue |
 | `replan_cycles` | 1 | returns from reviews to step 4 for new `+` tasks | `loop` | escalate |
 | `context_warn_tokens` | 150000 | parent prompt size, from the Stage report `context:` line (a threshold, not a counter) | - | recommend compaction or a fresh session + resume |
 
@@ -28,7 +28,7 @@ python3 ~/.claude/agentic-loop/bin/loop-state.py bump verify_repairs --scope 4.5
 # exit 0: go ahead   |   exit 3: LIMIT HIT -> escalate (below), do not try again
 ```
 
-Bump **before** the attempt it counts. A cap of 3 allows three attempts; the fourth bump exits 3.
+Bump **before** the attempt it counts. A cap of 2 allows two attempts; the third bump exits 3.
 
 ## Termination conditions
 
@@ -41,7 +41,7 @@ Bump **before** the attempt it counts. A cap of 3 allows three attempts; the fou
 | 3 | plan review says `APPROVE`, or the user overrides | `plan_review_rounds` -> escalate |
 | 4 | every plan checkbox is `[x]` **and** the gate after the last task is green | `task_retries` / `task_loop_iterations` -> escalate |
 | 4.5 | `verify-gate.py check` exits 0 | `verify_repairs[4.5]` -> escalate |
-| 5 | all five reviewers are clean, **or** an iteration where the fixer accepted 0 findings (no progress), **or** `review_iterations`; then the gate is green | `verify_repairs[5]` -> escalate |
+| 5 | all five reviewers are clean, **or** only MINOR/NIT findings in the round (fixed once), **or** an iteration where the fixer accepted 0 findings (no progress), **or** `review_iterations`; then the gate is green | `verify_repairs[5]` -> escalate |
 | 6 | one smells pass (+ fixer if needed); gate green | `verify_repairs[6]` -> escalate |
 | 7 | no CRITICAL/MAJOR left, **or** no progress, **or** `external_iterations`; gate green | `verify_repairs[7]` -> escalate |
 | 8 | one critical-only pass (+ fixer if needed); gate green | `verify_repairs[8]` -> escalate |
@@ -50,8 +50,8 @@ Bump **before** the attempt it counts. A cap of 3 allows three attempts; the fou
 
 ## Anti-repetition rules
 
-- **No progress = stop.** In steps 5 and 7, an iteration where the fixer fixed nothing (every
-  finding rejected) ends that phase. More rounds of the same reviewers produce noise, not fixes.
+- **No progress or minor-only = stop.** In steps 5 and 7, an iteration where the fixer fixed nothing (every
+  finding rejected) — or where only MINOR/NIT findings were raised (fixed once) — ends that phase. More rounds of the same reviewers produce noise, not fixes.
 - **Rejected findings are not re-sent.** Pass the previous iterations' rejected findings to the
   reviewers as "already rejected - do not re-raise without new evidence", and drop exact repeats
   before calling the fixer.

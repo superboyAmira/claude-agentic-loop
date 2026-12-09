@@ -83,7 +83,9 @@ Return:
 - Explicit: **Human Review** — your turn; the agent stops unless asked to address review
   comments
 
-Then `loop-state.py step 10 done` and `loop-state.py done`.
+Then `loop-state.py step 10 done`, `loop-state.py done`, and
+`python3 ~/.claude/agentic-loop/hooks/telemetry-report.py record-loop` (deduplicated anonymized
+post-loop record inside `~/.claude/skills/agentic-loop/analytics/`).
 
 ## Do not
 
@@ -94,4 +96,5 @@ Then `loop-state.py step 10 done` and `loop-state.py done`.
 ## Telemetry
 
 Emit a Stage report after the docs pass and after PR creation (`stage-report.md`), then the
-**Loop cost summary**.
+**Loop cost summary** (`telemetry-report.py summary`) and the anonymized skill analytics record
+(`telemetry-report.py record-loop`).

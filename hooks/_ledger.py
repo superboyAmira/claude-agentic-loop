@@ -30,11 +30,72 @@ def resolve_dir(cwd=None):
     return Path.home() / ".claude" / "agentic-loop" / "telemetry" / f"{name}-{h}"
 
 
+def claude_home_dir() -> Path:
+    home = os.environ.get("CLAUDE_HOME")
+    return Path(home).expanduser() if home else Path.home() / ".claude"
+
+
 def yield_path():
     """User-wide review-yield log: one line per reviewer invocation, across projects and runs."""
-    home = os.environ.get("CLAUDE_HOME")
-    base = Path(home).expanduser() if home else Path.home() / ".claude"
-    return base / "agentic-loop" / "telemetry" / "review-yield.jsonl"
+    return claude_home_dir() / "agentic-loop" / "telemetry" / "review-yield.jsonl"
+
+
+def source_repo_marker() -> Path:
+    """Written by install.sh so installed hooks can also mirror anonymized analytics to the skill repo."""
+    return claude_home_dir() / "agentic-loop" / ".source-repo"
+
+
+def analytics_dirs() -> list[Path]:
+    """Skill-level directories holding anonymized cross-project loop analytics (loops.jsonl, summary.md).
+
+    Priority / mirroring:
+      1. $CLAUDE_LOOP_ANALYTICS_DIR (exclusive override, used for isolated tests)
+      2. ~/.claude/skills/agentic-loop/analytics/ (installed skill directory)
+      3. <repo>/skills/agentic-loop/analytics/ (via .source-repo marker or running from repo clone)
+    """
+    env = os.environ.get("CLAUDE_LOOP_ANALYTICS_DIR")
+    if env:
+        return [Path(env).expanduser()]
+
+    candidates = []
+    installed_skill = claude_home_dir() / "skills" / "agentic-loop"
+    if installed_skill.is_dir():
+        candidates.append(installed_skill / "analytics")
+
+    marker = source_repo_marker()
+    if marker.is_file():
+        try:
+            repo_root = Path(marker.read_text().strip()).expanduser()
+            if (repo_root / "skills" / "agentic-loop").is_dir():
+                candidates.append(repo_root / "skills" / "agentic-loop" / "analytics")
+        except OSError:
+            pass
+
+    local_skill = Path(__file__).resolve().parent.parent / "skills" / "agentic-loop"
+    if local_skill.is_dir():
+        candidates.append(local_skill / "analytics")
+
+    out, seen = [], set()
+    for c in candidates:
+        try:
+            key = c.resolve()
+        except OSError:
+            key = c
+        if key not in seen:
+            seen.add(key)
+            out.append(c)
+    return out or [installed_skill / "analytics"]
+
+
+def ensure_analytics_dir(d: Path) -> Path:
+    d.mkdir(parents=True, exist_ok=True)
+    gi = d / ".gitignore"
+    if not gi.exists():
+        try:
+            gi.write_text("*.jsonl\n*.jsonl.*\nsummary.md\n")
+        except OSError:
+            pass
+    return d
 
 
 def ensure_dir(d):

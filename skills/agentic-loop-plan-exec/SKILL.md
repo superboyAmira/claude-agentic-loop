@@ -125,6 +125,9 @@ every fixer run).
 
 - Collect `[decision]` / `[deviation]` lines from `progress.md`; show them to the user
 - Ask whether to run `agentic-loop-docs-pr` next
+- If the user stops here instead of running `docs-pr`: print the **Loop cost summary**
+  (`telemetry-report.py summary`) and record anonymized skill analytics
+  (`python3 ~/.claude/agentic-loop/hooks/telemetry-report.py record-loop --status stopped`)
 - Do **not** push; do **not** move the plan to `completed/` until reviews finish and the user
   agrees (or docs-pr does it)
 

@@ -59,6 +59,7 @@ HOOK_FILES=(
   telemetry-report.py
   merge-hooks.py
   _ledger.py
+  _analytics.py
   hooks.template.json
 )
 BIN_FILES=(
@@ -69,7 +70,7 @@ BIN_FILES=(
   eval.py
 )
 
-RSYNC_FLAGS=(-a -c --delete)
+RSYNC_FLAGS=(-a -c --delete --exclude='analytics/*.jsonl*' --exclude='analytics/summary.md')
 [[ "$DRY_RUN" -eq 1 ]] && RSYNC_FLAGS+=(--dry-run -i)
 
 echo "→ pulling installed copy from $CLAUDE_HOME"
@@ -88,6 +89,22 @@ for name in "${SKILLS[@]}"; do
     rsync "${RSYNC_FLAGS[@]}" "$SRC_SKILLS/$name/" "$ROOT/skills/$name/" >/dev/null
   fi
 done
+
+if [[ "$DRY_RUN" -eq 0 ]] && [[ -f "$SRC_SKILLS/agentic-loop/analytics/loops.jsonl" ]] && command -v python3 >/dev/null 2>&1; then
+  python3 - "$SRC_SKILLS/agentic-loop/analytics" "$ROOT/skills/agentic-loop/analytics" "$ROOT/hooks" <<'PY'
+import json, sys
+from pathlib import Path
+src_d, dst_d, hooks_d = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+sys.path.insert(0, str(hooks_d))
+from _analytics import _atomic_write_text, load_all_records, render_summary_md
+from _ledger import ensure_analytics_dir
+merged = load_all_records([dst_d, src_d])
+if merged:
+    ensure_analytics_dir(dst_d)
+    _atomic_write_text(dst_d / "loops.jsonl", "".join(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n" for r in merged))
+    _atomic_write_text(dst_d / "summary.md", render_summary_md(merged, include_evals=False))
+PY
+fi
 
 for name in "${AGENTS[@]}"; do
   if [[ ! -f "$SRC_AGENTS/$name.md" ]]; then
