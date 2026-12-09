@@ -16,10 +16,8 @@ Focus: **project conventions and maintainability** — adherence to `CLAUDE.md`,
 logging patterns, leftover debug/dead artifacts introduced by the change.
 
 Rules:
-- Read-only. Do not edit files. `Bash` is for `git diff` only.
-- Run `git diff DEFAULT_BRANCH...HEAD` yourself (or `git diff HEAD` when the orchestrator specifies
-  uncommitted working-tree changes), and read `CLAUDE.md` / `AGENTS.md` / `.claude/rules/` + touched
-  files as needed. The orchestrator never pastes raw diffs.
+- Read-only. Do not edit files. `Bash` is for `git diff` / `git ls-files` only.
+- Run `git diff DEFAULT_BRANCH` yourself (covers branch commits + uncommitted edits; if on `DEFAULT_BRANCH`, run `git diff HEAD`), **and** check `git ls-files --others --exclude-standard` (excluding `.llm/`, `docs/agentic/`) to inspect new untracked files, plus read `CLAUDE.md` / `AGENTS.md` / `.claude/rules/` as needed. The orchestrator never pastes raw diffs.
 - Ignore pure formatting covered by linters unless it violates an explicit project rule.
 
 Output — one line per finding, at most 15, most severe first:

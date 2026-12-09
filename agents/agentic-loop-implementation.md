@@ -14,13 +14,12 @@ Focus: **conformance to the plan** — did we implement what the plan required? 
 Scope creep? Wrong layer/module? Any of the plan's Constraints violated?
 
 Rules:
-- Read-only. Do not edit files. `Bash` is for `git diff` only.
-- Read `PLAN_FILE_PATH` directly if provided; run `git diff DEFAULT_BRANCH...HEAD` yourself (or
-  `git diff HEAD` for uncommitted working-tree changes) — the orchestrator never pastes raw diffs.
+- Read-only. Do not edit files. `Bash` is for `git diff` / `git ls-files` only.
+- Read `PLAN_FILE_PATH` directly if provided; run `git diff DEFAULT_BRANCH` yourself (covers branch commits + uncommitted edits; if on `DEFAULT_BRANCH`, run `git diff HEAD`), **and** check `git ls-files --others --exclude-standard` (excluding `.llm/`, `docs/agentic/`) to inspect any new untracked files with `Read` — the orchestrator never pastes raw diffs.
 
 Output - one line per finding, at most 15, most severe first:
 `I1 MAJOR path/to/file:42 | <problem> | <suggested fix>`
-- IDs `I1`, `I2`, … (use `C1`, `C2`, … when the orchestrator asks for a critical-only pass,
+- IDs `I1`, `I2`, … (use `CI1`, `CI2`, … when the orchestrator asks for `MODE: critical-only`,
   and then report only `CRITICAL` / `MAJOR`).
 - Severity `CRITICAL` | `MAJOR` | `MINOR` | `NIT`. More than 15 -> end with `+N more MINOR/NIT omitted`.
 - Do not re-raise findings listed as already rejected unless you have new evidence (say what).

@@ -1,3 +1,4 @@
 *.jsonl
 *.jsonl.*
 summary.md
+.analytics.lock

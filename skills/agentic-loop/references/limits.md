@@ -11,7 +11,7 @@ Single source of truth parsed by `loop-state.py` (rows `` | `key` | number | ``)
 | `plan_review_rounds` | 2 | step 3 `NEEDS REVISION` -> revise -> re-review rounds (both lenses run in parallel inside one round) | `3` | escalate |
 | `task_retries` | 1 | fresh-subagent retries of one plan task | `task-N` | escalate |
 | `task_loop_iterations` | 20 | batches in step 4 (a parallel group of 2–3 tasks counts once) | `4` | escalate |
-| `verify_repairs` | 2 | fixer runs spent turning a red gate green | gate label (`4`, `4.5`, `5`…`9`) | escalate |
+| `verify_repairs` | 2 | fixer runs spent turning a red gate green | gate label (`4-batch-N`, `4.5`, `5`…`9`) | escalate |
 | `review_iterations` | 2 | step 5 reviewers -> fixer cycles | `5` | stop cycling, record leftovers, continue |
 | `external_iterations` | 2 | step 7 review -> fixer cycles | `7` | stop cycling, record leftovers, continue |
 | `replan_cycles` | 1 | returns from reviews to step 4 for new `+` tasks | `loop` | escalate |

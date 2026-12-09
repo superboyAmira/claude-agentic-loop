@@ -32,7 +32,31 @@ from _common import (  # noqa: E402
 
 DEFAULT_TIMEOUT_S = 900
 TAIL_LINES = 60
+HINT_LINES = 5
+HINT_LINE_MAX = 160
 _MAKE_RULE = re.compile(r"^([A-Za-z0-9_./-][A-Za-z0-9_./ -]*?)\s*::?(?![:=])")
+_FAIL_HINT_RE = re.compile(
+    r"(^---\s+FAIL:|^FAIL\b|^FAILED\b|\bAssertionError\b|\berror(?:\[E\d+\])?:|\bFAILURES\b|"
+    r"\.[a-zA-Z0-9_]+:\d+:|^\s*E\s+\S|[✖✕✗])"
+)
+
+
+def _extract_failed_hints(text: str) -> list[str]:
+    """Extract up to HINT_LINES compact failure markers (test/file/package names) without pasting logs."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    hints = []
+    seen = set()
+    for ln in lines:
+        if _FAIL_HINT_RE.search(ln):
+            clipped = ln[:HINT_LINE_MAX]
+            if clipped not in seen:
+                seen.add(clipped)
+                hints.append(clipped)
+                if len(hints) >= HINT_LINES:
+                    return hints
+    if not hints and lines:
+        hints = [ln[:HINT_LINE_MAX] for ln in lines[-3:]]
+    return hints
 
 
 def config_path(root: Path) -> Path:
@@ -165,6 +189,7 @@ def run_step(root: Path, step: dict, logdir: Path, default_timeout: int) -> dict
     if code != 0:
         res["reason"] = f"timeout after {timeout}s" if timed_out else f"exit {code}"
         res["tail"] = text.splitlines()[-TAIL_LINES:]
+        res["failed_hints"] = _extract_failed_hints(text)
     return res
 
 
@@ -255,7 +280,7 @@ def cmd_run(args, root: Path) -> int:
 
     brief = {k: summary[k] for k in ("status", "label", "failed", "not_run", "duration_s", "fingerprint")}
     brief["results"] = str(out_file.relative_to(root))
-    brief["steps"] = [{k: r.get(k) for k in ("name", "status", "reason", "log") if r.get(k) is not None}
+    brief["steps"] = [{k: r.get(k) for k in ("name", "status", "reason", "log", "failed_hints") if r.get(k) is not None}
                       for r in results]
     print(json.dumps(brief, indent=2))
     return 0 if summary["status"] == "pass" else 1

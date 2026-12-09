@@ -146,11 +146,20 @@ def _rows(path):
 def _in_window(ts, since, until):
     if ts is None:
         return True
-    if since and ts < since:
+    if since is not None and ts < since:
         return False
-    if until and ts > until:
+    if until is not None and ts >= until:
         return False
     return True
+
+
+def _parse_semver(ver):
+    if not ver or not isinstance(ver, str):
+        return None
+    m = re.match(r"^\s*v?(\d+(?:\.\d+)*)", ver)
+    if not m:
+        return None
+    return tuple(int(p) for p in m.group(1).split("."))
 
 
 def _prompt_size(usage):
@@ -430,14 +439,28 @@ def _print_block(step, name, agg, sub, start, findings, verifies, note=None):
 
 def cmd_findings(args):
     d, evt, sess = ledger_paths()
-    rejected = args.rejected if args.rejected is not None else max(args.total - args.accepted, 0)
-    if args.accepted + rejected > args.total:
+    if args.total < 0:
+        print("! --total must be >= 0", file=sys.stderr)
+        return 2
+    if args.accepted is None:
+        if args.total == 0:
+            accepted = 0
+        else:
+            print("! --accepted is required when --total > 0", file=sys.stderr)
+            return 2
+    else:
+        accepted = args.accepted
+    rejected = args.rejected if args.rejected is not None else max(args.total - accepted, 0)
+    if accepted < 0 or rejected < 0:
+        print("! --accepted and --rejected must be >= 0", file=sys.stderr)
+        return 2
+    if accepted + rejected > args.total:
         print("! accepted + rejected exceeds total", file=sys.stderr)
         return 2
     _, sessinfo = load_transcript(sess)
     event = {
         "type": "findings", "step": str(args.step), "reviewer": args.reviewer,
-        "iteration": args.iteration, "total": args.total, "accepted": args.accepted,
+        "iteration": args.iteration, "total": args.total, "accepted": accepted,
         "rejected": rejected, "severe_accepted": args.severe_accepted,
     }
     append_event(evt, dict(event))
@@ -449,7 +472,7 @@ def cmd_findings(args):
     ensure_dir(yp.parent)
     with yp.open("a") as fh:
         fh.write(json.dumps(row, separators=(",", ":")) + "\n")
-    print(f"findings step {args.step} {args.reviewer}: {args.accepted}/{args.total} accepted, {rejected} rejected")
+    print(f"findings step {args.step} {args.reviewer}: {accepted}/{args.total} accepted, {rejected} rejected")
     return 0
 
 
@@ -520,9 +543,28 @@ def _summary_rows(events, tps):
     return rows
 
 
+def _current_loop_events(events):
+    """Slice ledger events to the active loop (since last loop_init / loop-state created)."""
+    try:
+        from _analytics import _loop_since_ts
+        from _common import llm_dir, project_root, read_json
+        proj = project_root(None)
+        state = read_json(llm_dir(proj) / "loop-state.json", {}) or {}
+        if not isinstance(state, dict):
+            state = {}
+        since_ts = _loop_since_ts(events, state, sys.modules[__name__])
+        if since_ts is not None:
+            return [e for e in events if e.get("ts") is None or e.get("ts") >= since_ts]
+    except Exception:
+        pass
+    return events
+
+
 def cmd_summary(args):
     d, evt, sess = ledger_paths()
     events = read_events(evt)
+    if not getattr(args, "all_history", False):
+        events = _current_loop_events(events)
     ms = marks(events)
     tps = all_transcripts(events, sess)
     tp = tps[-1] if tps else None
@@ -644,7 +686,14 @@ def cmd_analytics(args):
     rows = load_all_records(adirs)
     rows = [r for r in rows if args.include_evals or not r.get("eval")]
     if args.since_version:
-        rows = [r for r in rows if (r.get("skill_version") or "") >= args.since_version]
+        min_ver = _parse_semver(args.since_version)
+        if min_ver is not None:
+            rows = [
+                r for r in rows
+                if (rv := _parse_semver(r.get("skill_version"))) is not None and rv >= min_ver
+            ]
+        else:
+            rows = [r for r in rows if (r.get("skill_version") or "") >= args.since_version]
     if args.last and args.last > 0:
         rows = rows[-args.last:]
     if args.json:
@@ -672,7 +721,7 @@ def main():
                                                      "simplification | smells | external | critical | "
                                                      "plan-review-completeness | plan-review-scope")
     p.add_argument("--total", type=int, required=True, help="findings the reviewer reported")
-    p.add_argument("--accepted", type=int, required=True, help="findings the fixer fixed")
+    p.add_argument("--accepted", type=int, default=None, help="findings the fixer fixed (optional when --total 0)")
     p.add_argument("--rejected", type=int, default=None, help="findings the fixer rejected (default total-accepted)")
     p.add_argument("--iteration", type=int, default=1)
     p.add_argument("--severe-accepted", type=int, default=None, help="accepted CRITICAL+MAJOR findings")
@@ -683,6 +732,7 @@ def main():
     p.set_defaults(fn=cmd_yield)
     p = sub.add_parser("summary")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--all-history", action="store_true", help="include all past loops in events.jsonl, not just the active loop")
     p.set_defaults(fn=cmd_summary)
     p = sub.add_parser("record-loop", help="write anonymized post-loop telemetry into the skill analytics dir")
     p.add_argument("--status", choices=("done", "stopped", "blocked"), default=None)

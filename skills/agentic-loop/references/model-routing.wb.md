@@ -48,8 +48,8 @@ agentic-loop-docs             -> cheap
 
 ## Runtime rules
 
-- **`SessionStart` hook** refreshes `model:` in `~/.claude/agents/*.md` for the current MSK window.
-- **Before Step 0, Step 3, and Step 7**, run `python3 ~/.claude/agentic-loop/bin/check-models.py --resolve --sync`:
+- **`SessionStart` hook** records the boot window per `session_id` in `~/.claude/agentic-loop/runtime-routing.json` (before rewriting) and refreshes `model:` in `~/.claude/agents/*.md` for the current MSK window so parallel sessions never clobber each other.
+- **Before Step 0, Step 3, and Step 7**, run `python3 ~/.claude/agentic-loop/bin/check-models.py --resolve --sync` (auto-detects `~/.claude` root and active `session_id`):
   - Step 0 (when steps 0–2 run): parent must match `parent_allowed_models` (`/model coder` off-peak, `/model coder-medium` peak).
   - Steps 3 & 7: omit `model` on `Agent` calls when `pass_model_override` is `null`; pass `model: <pass_model_override>` (`fable` or `opus`) if the session crossed `10:00`/`19:00` MSK without restart.
 - **16k max output limit:** all three WB models cap output at `16k` tokens — prefer targeted `Edit` over large full-file `Write` calls.

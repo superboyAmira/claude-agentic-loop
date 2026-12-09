@@ -14,7 +14,7 @@ Execute **Step 9 (Docs pass & PR draft)** in an isolated context. Do not ask que
 
 Inputs: `DEFAULT_BRANCH`, `SESSION_DIR`, `PLAN_FILE_PATH`, `MOVE_PLAN_TO_COMPLETED`, `VERIFY_STEPS_SUMMARY`, `REVIEWS_SUMMARY`, `OPEN_FINDINGS`.
 
-1. Inspect `git diff --stat DEFAULT_BRANCH...HEAD` (and targeted diffs) plus `SESSION_DIR/{needs-documenting,brainstorm,planning,progress}.md` if present.
+1. Inspect `git diff --stat DEFAULT_BRANCH` (or `git diff --stat HEAD` if on `DEFAULT_BRANCH`), targeted diffs, `git ls-files --others --exclude-standard` (excluding `.llm/`, `docs/agentic/`), and `SESSION_DIR/{needs-documenting,brainstorm,planning,progress}.md` if present.
 2. Update only necessary durable docs (`README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/`) — no markdown sprawl. Add new git-trackable docs to `.llm/manifest.json` after verifying `git check-ignore -v -- <path> || true` is empty.
 3. If `MOVE_PLAN_TO_COMPLETED` is `true` and `PLAN_FILE_PATH` is outside `completed/`: `mkdir -p docs/plans/completed` and move it (`git mv` if tracked, `mv` if untracked).
 4. Write `.llm/verify/pr-body.md` (`mkdir -p .llm/verify`) with `## Summary`, `## Test plan`, and `## Agentic loop` (plan path, verify steps, review yield summary, open findings, remaining docs debt).

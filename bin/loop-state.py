@@ -158,7 +158,22 @@ def cmd_step(args, root: Path) -> int:
     if args.id not in STEP_ORDER:
         sys.exit(f"unknown step {args.id!r}; expected one of {STEP_ORDER}")
     st = load(root)
-    entry = st.setdefault("steps", {}).setdefault(args.id, {})
+    steps = st.setdefault("steps", {})
+    cleared = []
+    if args.status == "in_progress":
+        cur_idx = STEP_ORDER.index(args.id)
+        for sid in list(steps.keys()):
+            if sid in STEP_ORDER and STEP_ORDER.index(sid) > cur_idx:
+                if steps[sid].get("status") in ("done", "skipped", "blocked", "in_progress"):
+                    cleared.append(sid)
+                    del steps[sid]
+        if cleared:
+            st.setdefault("replan_history", []).append({
+                "reentered": args.id,
+                "at": now_iso(),
+                "cleared": sorted(cleared, key=lambda s: STEP_ORDER.index(s)),
+            })
+    entry = steps.setdefault(args.id, {})
     entry["status"] = args.status
     entry["at"] = now_iso()
     if args.note:
@@ -170,7 +185,8 @@ def cmd_step(args, root: Path) -> int:
         st["status"] = "in_progress"
         st["blocked_reason"] = None
     save(root, st)
-    print(f"step {args.id} · {STEP_NAMES[args.id]} -> {args.status}")
+    suffix = f" (reset downstream steps: {', '.join(cleared)})" if cleared else ""
+    print(f"step {args.id} · {STEP_NAMES[args.id]} -> {args.status}{suffix}")
     return 0
 
 
@@ -269,6 +285,12 @@ def _set_status(root: Path, status: str, reason: str | None) -> None:
     st = load(root)
     st["status"] = status
     st["blocked_reason"] = reason
+    if status == "blocked":
+        cur = st.get("current_step")
+        if cur and cur in STEP_ORDER:
+            entry = st.setdefault("steps", {}).setdefault(cur, {})
+            entry["status"] = "blocked"
+            entry["at"] = now_iso()
     save(root, st)
 
 
@@ -280,8 +302,9 @@ def _record_skill_analytics(root: Path, status: str, verbose: bool = False) -> N
         if verbose and written:
             dests = ", ".join(str(d / "loops.jsonl") for d in written)
             print(f"anonymized loop analytics ({rec['run_id']}) -> {dests}")
-    except Exception:
-        pass
+    except Exception as exc:
+        if verbose:
+            print(f"warning: failed to record anonymized analytics: {exc}", file=sys.stderr)
 
 
 def cmd_block(args, root: Path) -> int:

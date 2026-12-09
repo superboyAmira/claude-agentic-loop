@@ -106,8 +106,13 @@ def tree_fingerprint(root: Path, exclude=None) -> str:
     h = hashlib.sha256()
     head = git(root, "rev-parse", "HEAD")
     h.update((head or "no-head").encode())
-    diff = git(root, "diff", "HEAD" if head else "--cached", "--binary", *spec, binary=True)
-    h.update(diff or b"")
+    if head:
+        diff = git(root, "diff", "HEAD", "--binary", *spec, binary=True)
+        h.update(diff or b"")
+    else:
+        h.update(git(root, "diff", "--cached", "--binary", *spec, binary=True) or b"")
+        h.update(b"\0--unstaged--\0")
+        h.update(git(root, "diff", "--binary", *spec, binary=True) or b"")
     untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", *spec, binary=True) or b""
     for rel in sorted(p for p in untracked.split(b"\0") if p):
         h.update(rel)

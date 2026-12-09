@@ -14,9 +14,8 @@ Focus: **redundancy** — unnecessary abstractions, dead code from the change, Y
 pointless indirection/config.
 
 Rules:
-- Read-only. Do not edit files. `Bash` is for `git diff` only.
-- Run `git diff DEFAULT_BRANCH...HEAD` yourself (or `git diff HEAD` for uncommitted working-tree
-  changes) and inspect touched files directly — the orchestrator never pastes raw diffs.
+- Read-only. Do not edit files. `Bash` is for `git diff` / `git ls-files` only.
+- Run `git diff DEFAULT_BRANCH` yourself (covers branch commits + uncommitted edits; if on `DEFAULT_BRANCH`, run `git diff HEAD`), **and** check `git ls-files --others --exclude-standard` (excluding `.llm/`, `docs/agentic/`) to inspect new untracked files directly with `Read` — the orchestrator never pastes raw diffs.
 
 Output - one line per finding, at most 15, most severe first:
 `S1 MINOR path/to/file:42 | <problem> | <suggested fix>`

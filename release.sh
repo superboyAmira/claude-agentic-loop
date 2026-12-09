@@ -30,6 +30,20 @@ if ! python3 bin/check-models.py --root "$ROOT"; then
   exit 1
 fi
 
+if [[ -d "$ROOT/tests" ]]; then
+  if ! python3 -m unittest discover -s "$ROOT/tests" -q; then
+    echo "! regression tests failed - fix before releasing." >&2
+    exit 1
+  fi
+fi
+
+if command -v node >/dev/null 2>&1 && [[ -f "$ROOT/bin/loop-hud.mjs" ]]; then
+  if ! node --check "$ROOT/bin/loop-hud.mjs"; then
+    echo "! bin/loop-hud.mjs syntax check failed." >&2
+    exit 1
+  fi
+fi
+
 CUR="$(cat VERSION 2>/dev/null || echo 0.0.0)"
 IFS='.' read -r MAJOR MINOR PATCH <<<"$CUR"
 

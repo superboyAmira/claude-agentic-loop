@@ -10,6 +10,7 @@ Privacy contract (whitelist-only):
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -19,6 +20,11 @@ import statistics
 import sys
 import time
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows / non-POSIX
+    fcntl = None
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -59,8 +65,14 @@ ALLOWED_TOOLS = {
 }
 
 _HEX_ID = re.compile(r"^[0-9a-f]{8,32}$")
-_TASK_SCOPE = re.compile(r"^task-\d+$")
+_TASK_SCOPE = re.compile(r"^(?:task-\d+|4-batch-\d+|batch-\d+)$")
 _SAFE_MODEL = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+_KNOWN_MODEL = re.compile(
+    r"^(?:claude-|gpt-|gemini-|grok-|codex|o[134](?:-|$)|"
+    r"(?:opus|sonnet|haiku|fable)(?:$|[-.])|"
+    r"coder(?:-(?:mini|medium))?$)",
+    re.IGNORECASE,
+)
 _SAFE_VER = re.compile(r"^[0-9A-Za-z._+-]{1,32}$")
 _PLAN_TASK_HDR = re.compile(r"^###\s+(?:Task|Iteration)\b", re.IGNORECASE)
 _PLAN_CB_ANY = re.compile(r"^\s*-\s*\[[ xX]\]")
@@ -101,7 +113,9 @@ def _sanitize_model(name) -> str:
     s = str(name or "").strip()
     if not s or s == "<synthetic>":
         return ""
-    return s if _SAFE_MODEL.match(s) else "other"
+    if _SAFE_MODEL.match(s) and _KNOWN_MODEL.match(s):
+        return s
+    return "custom"
 
 
 def _sanitize_subagent(name) -> str:
@@ -672,6 +686,8 @@ def render_summary_md(records: list[dict], include_evals: bool = False) -> str:
     total_step_wall_all = 0.0
     for r in rows:
         for s in (r.get("steps") or []):
+            if s.get("status") == "skipped" and (s.get("segments") or 0) == 0:
+                continue
             sid = s.get("step", "other")
             g = step_agg.setdefault(sid, {
                 "name": s.get("name") or STEP_NAMES.get(sid, "Other"),
@@ -719,14 +735,18 @@ def render_summary_md(records: list[dict], include_evals: bool = False) -> str:
     for k in ALLOWED_COUNTERS:
         vals = []
         hits = 0
+        hit_loops = 0
         for r in rows:
             sc_map = (r.get("counters") or {}).get(k)
             if isinstance(sc_map, dict) and sc_map:
                 # For scoped counters (verify_repairs, task_retries), track max per scope in that loop
                 vals.append(max(sc_map.values()))
-            hits += sum(1 for h in (r.get("limit_hits") or []) if h.get("counter") == k)
+            loop_hits = sum(1 for h in (r.get("limit_hits") or []) if h.get("counter") == k)
+            hits += loop_hits
+            if loop_hits > 0:
+                hit_loops += 1
         if vals or hits:
-            cap_agg[k] = {"vals": vals, "hits": hits, "cap": cur_limits.get(k, "?")}
+            cap_agg[k] = {"vals": vals, "hits": hits, "hit_loops": hit_loops, "cap": cur_limits.get(k, "?")}
 
     if cap_agg:
         out.append("## Iteration & Cap Pressure")
@@ -842,8 +862,8 @@ def render_summary_md(records: list[dict], include_evals: bool = False) -> str:
     if mean_act > 0 and (mean_gate_dur / mean_act) >= 0.30:
         hints.append(
             f"**Verify gate** takes **{100 * mean_gate_dur / mean_act:.0f}%** of active time "
-            f"({statistics.mean(gate_runs):.1f} runs/loop) — consider `--only build,vet` during intermediate Step 4 tasks "
-            f"and `verify-gate.py check` before Step 4.5."
+            f"({statistics.mean(gate_runs):.1f} runs/loop) — consider grouping disjoint Step 4 tasks into `Parallel group` batches "
+            f"(one gate per batch) and relying on `verify-gate.py check` before Step 4.5 / Step 9."
         )
     for rev, g in sorted(rev_agg.items()):
         rate_val = (g["accepted"] / g["total"]) if g["total"] else 0.0
@@ -853,9 +873,9 @@ def render_summary_md(records: list[dict], include_evals: bool = False) -> str:
                 f"— candidate to cut, merge, or re-prompt."
             )
     for k, c in cap_agg.items():
-        if c["hits"] > 0 and (c["hits"] / n) >= 0.20:
+        if c["hit_loops"] > 0 and (c["hit_loops"] / n) >= 0.20:
             hints.append(
-                f"**Cap `{k}`** hit in {c['hits']}/{n} loop(s) — check whether tasks/prompts need adjustment or if the cap is too tight."
+                f"**Cap `{k}`** hit in {c['hit_loops']}/{n} loop(s) ({c['hits']} event(s)) — check whether tasks/prompts need adjustment or if the cap is too tight."
             )
     if over_warn > 0:
         hints.append(
@@ -871,23 +891,53 @@ def render_summary_md(records: list[dict], include_evals: bool = False) -> str:
     return "\n".join(out)
 
 
+@contextlib.contextmanager
+def _analytics_locks(dirs: list[Path]):
+    """Acquire advisory locks in canonical path order to prevent concurrent read-modify-write races."""
+    if fcntl is None:
+        yield
+        return
+    fhs = []
+    try:
+        for d in sorted(dirs, key=lambda p: str(p)):
+            try:
+                ensure_analytics_dir(d)
+                fh = (d / ".analytics.lock").open("a+")
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                fhs.append(fh)
+            except OSError:
+                continue
+        yield
+    finally:
+        for fh in reversed(fhs):
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                fh.close()
+            except OSError:
+                pass
+
+
 def record_loop(root: Path | None = None, status_override: str | None = None, reporter=None) -> tuple[dict, list[Path]]:
     """Collect anonymized record for `root`, upsert into all skill analytics dirs, refresh summary.md."""
     rec = collect_loop_record(root=root, status_override=status_override, reporter=reporter)
     targets = analytics_dirs()
-    existing = {r["run_id"]: r for r in load_all_records(targets)}
-    existing[rec["run_id"]] = rec
-    ordered = sorted(existing.values(), key=lambda r: (r.get("recorded_ts") or 0, r.get("run_id") or ""))
-    jsonl_body = "".join(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n" for r in ordered)
-    summary_md = render_summary_md(ordered, include_evals=False)
-
     written = []
-    for d in targets:
-        try:
-            ensure_analytics_dir(d)
-            _atomic_write_text(d / "loops.jsonl", jsonl_body)
-            _atomic_write_text(d / "summary.md", summary_md)
-            written.append(d)
-        except OSError:
-            continue
+    with _analytics_locks(targets):
+        existing = {r["run_id"]: r for r in load_all_records(targets)}
+        existing[rec["run_id"]] = rec
+        ordered = sorted(existing.values(), key=lambda r: (r.get("recorded_ts") or 0, r.get("run_id") or ""))
+        jsonl_body = "".join(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n" for r in ordered)
+        summary_md = render_summary_md(ordered, include_evals=False)
+
+        for d in targets:
+            try:
+                ensure_analytics_dir(d)
+                _atomic_write_text(d / "loops.jsonl", jsonl_body)
+                _atomic_write_text(d / "summary.md", summary_md)
+                written.append(d)
+            except OSError:
+                continue
     return rec, written

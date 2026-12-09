@@ -8,6 +8,40 @@ from pathlib import Path
 ROTATE_BYTES = 20 * 1024 * 1024
 
 
+def _fallback_dir(base: Path) -> Path:
+    h = hashlib.sha1(str(base.resolve()).encode()).hexdigest()[:12]
+    name = base.name or "root"
+    return claude_home_dir() / "agentic-loop" / "telemetry" / f"{name}-{h}"
+
+
+def _migrate_fallback_ledger(base: Path, target: Path) -> None:
+    """When .llm/ is created mid-loop (Step -1), carry over pre-.llm session.json & events.jsonl once."""
+    fb = _fallback_dir(base)
+    marker = fb / ".migrated"
+    if not fb.is_dir() or marker.exists():
+        return
+    try:
+        fb_sess = fb / "session.json"
+        fb_evts = fb / "events.jsonl"
+        if not fb_sess.is_file() and not fb_evts.is_file():
+            return
+        target.mkdir(parents=True, exist_ok=True)
+        tgt_sess = target / "session.json"
+        if fb_sess.is_file() and not tgt_sess.exists():
+            tgt_sess.write_bytes(fb_sess.read_bytes())
+        tgt_evts = target / "events.jsonl"
+        if fb_evts.is_file():
+            fb_text = fb_evts.read_text(errors="replace")
+            if fb_text:
+                existing = tgt_evts.read_text(errors="replace") if tgt_evts.is_file() else ""
+                tmp = tgt_evts.with_name(f".{tgt_evts.name}.tmp-{os.getpid()}")
+                tmp.write_text(fb_text + existing)
+                os.replace(tmp, tgt_evts)
+        marker.write_text(str(target) + "\n")
+    except OSError:
+        pass
+
+
 def resolve_dir(cwd=None):
     """Where the telemetry ledger for this project lives.
 
@@ -23,11 +57,11 @@ def resolve_dir(cwd=None):
     base = Path(cwd) if cwd else Path.cwd()
     llm = base / ".llm"
     if llm.is_dir():
-        return llm / "telemetry"
+        target = llm / "telemetry"
+        _migrate_fallback_ledger(base, target)
+        return target
 
-    h = hashlib.sha1(str(base.resolve()).encode()).hexdigest()[:12]
-    name = base.name or "root"
-    return Path.home() / ".claude" / "agentic-loop" / "telemetry" / f"{name}-{h}"
+    return _fallback_dir(base)
 
 
 def claude_home_dir() -> Path:
@@ -92,7 +126,7 @@ def ensure_analytics_dir(d: Path) -> Path:
     gi = d / ".gitignore"
     if not gi.exists():
         try:
-            gi.write_text("*.jsonl\n*.jsonl.*\nsummary.md\n")
+            gi.write_text("*.jsonl\n*.jsonl.*\nsummary.md\n.analytics.lock\n")
         except OSError:
             pass
     return d

@@ -30,6 +30,16 @@ from pathlib import Path
 REF_DIR = Path("skills") / "agentic-loop" / "references"
 ROUTING_DEFAULT = REF_DIR / "model-routing.md"
 MSK_TZ = timezone(timedelta(hours=3), name="MSK")
+SESSION_TTL_DAYS = 7
+
+
+def default_root() -> Path:
+    """Resolve skill-pack root in both repo layout and installed ~/.claude layout."""
+    here = Path(__file__).resolve().parent
+    parent = here.parent
+    if parent.name == "agentic-loop" and (parent.parent / REF_DIR).is_dir():
+        return parent.parent
+    return parent
 
 MODEL_WORDS = re.compile(
     r"\b(opus|sonnet|haiku|fable|gemini|grok|codex|gpt-[\w.]+|coder(?:-(?:mini|medium))?)\b",
@@ -231,6 +241,102 @@ def _write_runtime_state(root: Path, data: dict) -> None:
         pass
 
 
+def detect_agents_window(root: Path, roles_meta: dict, agents: dict) -> str | None:
+    """Infer which MSK window ('peak' or 'offpeak') the on-disk agents/*.md are currently pinned to."""
+    for agent, role in agents.items():
+        meta = roles_meta.get(role)
+        if not meta or not meta.get("dynamic"):
+            continue
+        path = root / "agents" / f"{agent}.md"
+        if not path.is_file():
+            continue
+        _, _, cur_m, _, _, end = frontmatter_lines(path)
+        if end is None or not cur_m:
+            continue
+        variants = meta.get("variants") or []
+        if len(variants) == 2:
+            if cur_m == variants[0]:
+                return "peak"
+            if cur_m == variants[1]:
+                return "offpeak"
+    return None
+
+
+def _prune_sessions(sessions: dict, now_dt: datetime) -> dict:
+    cutoff = now_dt - timedelta(days=SESSION_TTL_DAYS)
+    kept = {}
+    for sid, info in sessions.items():
+        if not isinstance(info, dict):
+            continue
+        ts_raw = info.get("updated_at")
+        if ts_raw:
+            try:
+                dt = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=MSK_TZ)
+                if dt < cutoff:
+                    continue
+            except ValueError:
+                pass
+        kept[sid] = info
+    return kept
+
+
+def sync_session_state(
+    root: Path,
+    company: str,
+    window: str,
+    dt_msk: datetime,
+    roles_active: dict,
+    roles_meta: dict,
+    efforts: dict,
+    agents: dict,
+    session_id: str | None = None,
+) -> list[str]:
+    """Record the window this session booted with, then sync agents/*.md for future sessions.
+
+    Capturing on-disk window *before* rewriting agents/*.md handles both startup orders:
+    if Claude Code cached agents before SessionStart ran, `start_window` reflects what the
+    live session actually loaded so `--resolve` emits `pass_model_override`.
+    """
+    boot_window = detect_agents_window(root, roles_meta, agents) or window
+    changed = sync_agents_for_window(root, roles_active, efforts, agents)
+    rt = _read_runtime_state(root)
+    sessions = _prune_sessions(rt.get("sessions") if isinstance(rt.get("sessions"), dict) else {}, dt_msk)
+    iso_now = dt_msk.isoformat(timespec="seconds")
+    if session_id:
+        sessions[str(session_id)] = {
+            "company": company,
+            "start_window": boot_window,
+            "updated_at": iso_now,
+        }
+    _write_runtime_state(root, {
+        "company": company,
+        "session_start_window": boot_window,
+        "updated_at": iso_now,
+        "sessions": sessions,
+    })
+    return changed
+
+
+def _infer_current_session_id() -> str | None:
+    """Best-effort: read the active project's session_id from its telemetry ledger."""
+    try:
+        hooks_dir = Path(__file__).resolve().parent.parent / "hooks"
+        if hooks_dir.is_dir() and str(hooks_dir) not in sys.path:
+            sys.path.insert(0, str(hooks_dir))
+        from _ledger import resolve_dir  # noqa: E402
+        sess_file = resolve_dir(None) / "session.json"
+        if sess_file.is_file():
+            data = json.loads(sess_file.read_text())
+            sid = data.get("session_id")
+            if sid:
+                return str(sid)
+    except Exception:
+        pass
+    return None
+
+
 def sync_agents_for_window(root: Path, roles_active: dict, efforts: dict, agents: dict) -> list[str]:
     changed = []
     for agent, role in agents.items():
@@ -276,7 +382,7 @@ def scan_mentions(root: Path) -> list[str]:
 
 def validate_profile_file(root: Path, rpath: Path, window: str) -> list[str]:
     problems = []
-    roles, _, efforts, agents, _ = parse_routing_file(rpath, window)
+    roles, roles_meta, efforts, agents, aliases = parse_routing_file(rpath, window)
     rel = rpath.relative_to(root)
     if not roles or not agents:
         problems.append(f"{rel}: could not parse '## Role map' / '## Agent map' blocks")
@@ -284,6 +390,14 @@ def validate_profile_file(root: Path, rpath: Path, window: str) -> list[str]:
     for role, effort in efforts.items():
         if not valid_effort(effort):
             problems.append(f"{rel}: role '{role}' has invalid effort '{effort}' (one of {sorted(EFFORTS)} or an integer)")
+    for role, meta in roles_meta.items():
+        if meta.get("dynamic"):
+            for variant in meta.get("variants") or []:
+                if _infer_alias(variant, aliases) is None:
+                    problems.append(
+                        f"{rel}: dynamic role '{role}' model '{variant}' has no alias in '## Alias map' "
+                        f"(needed for mid-session Agent(model=...) override)"
+                    )
     for agent, role in agents.items():
         if role not in roles:
             problems.append(f"{rel}: agent {agent} uses unknown role '{role}'")
@@ -297,11 +411,12 @@ def validate_profile_file(root: Path, rpath: Path, window: str) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="check-models.py")
-    ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    ap.add_argument("--root", default=str(default_root()))
     ap.add_argument("--company", default="auto", help="routing profile: default | wb | auto")
     ap.add_argument("--window", default="auto", choices=("auto", "peak", "offpeak"),
                     help="MSK schedule window override for dynamic roles")
     ap.add_argument("--at-msk", default=None, help="ISO timestamp in MSK for testing schedule resolution")
+    ap.add_argument("--session-id", default=None, help="Claude Code session_id for per-session window tracking")
     ap.add_argument("--fix", action="store_true", help="rewrite agents/*.md model/effort lines")
     ap.add_argument("--resolve", action="store_true", help="print live runtime routing JSON (incl. mid-session overrides)")
     ap.add_argument("--sync", action="store_true", help="with --resolve: update agents/*.md for future sessions without resetting session_start_window")
@@ -326,17 +441,20 @@ def main() -> int:
     roles, roles_meta, efforts, agents, aliases = parse_routing_file(rpath, window)
 
     if args.sync_session:
-        sync_agents_for_window(root, roles, efforts, agents)
-        _write_runtime_state(root, {
-            "company": company,
-            "session_start_window": window,
-            "updated_at": dt_msk.isoformat(timespec="seconds"),
-        })
+        sync_session_state(root, company, window, dt_msk, roles, roles_meta, efforts, agents, args.session_id)
         return 0
 
     if args.resolve:
         rt = _read_runtime_state(root)
-        start_win = rt.get("session_start_window") if rt.get("company") == company else None
+        sid = args.session_id or _infer_current_session_id()
+        start_win = None
+        sessions = rt.get("sessions") if isinstance(rt.get("sessions"), dict) else {}
+        if sid and sid in sessions and isinstance(sessions[sid], dict):
+            s_entry = sessions[sid]
+            if s_entry.get("company") in (None, company):
+                start_win = s_entry.get("start_window")
+        if start_win is None and rt.get("company") == company:
+            start_win = rt.get("session_start_window")
         has_dynamic = any(v["dynamic"] for v in roles_meta.values())
         changed_mid = bool(has_dynamic and start_win and start_win != window)
         if args.sync:
@@ -358,6 +476,7 @@ def main() -> int:
             "company": company,
             "msk_time": dt_msk.isoformat(timespec="seconds"),
             "window": window if has_dynamic else "static",
+            "session_id": sid,
             "session_start_window": start_win,
             "window_changed_mid_session": changed_mid,
             "parent_allowed_models": planner_meta["allowed"],
@@ -415,10 +534,13 @@ def main() -> int:
 
     if args.fix and _runtime_state_path(root):
         if any(v["dynamic"] for v in roles_meta.values()):
+            prev_rt = _read_runtime_state(root)
+            sessions = _prune_sessions(prev_rt.get("sessions") if isinstance(prev_rt.get("sessions"), dict) else {}, dt_msk)
             _write_runtime_state(root, {
                 "company": company,
                 "session_start_window": window,
                 "updated_at": dt_msk.isoformat(timespec="seconds"),
+                "sessions": sessions,
             })
         else:
             p_rt = _runtime_state_path(root)

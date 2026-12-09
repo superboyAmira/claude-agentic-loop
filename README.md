@@ -80,11 +80,13 @@ iterations, plan-review rounds, replans), enforced by `loop-state.py bump`, whic
 cap is exceeded. A review phase also stops early when an iteration's fixer accepts nothing. Every
 step has an explicit "done when"; reviews never loop back to plan-exec without asking you.
 
-### Resumable state
+### Resumable state & HUD
 
-`.llm/loop-state.json` (JSON, gitignored, written only through `bin/loop-state.py`) records the
+`.llm/loop-state.json` (JSON, gitignored, managed via `bin/loop-state.py` and updated by `bin/verify-gate.py`) records the
 session, plan, branch, current step, gates passed, counters and open findings. A session that
 dies at step 6 continues with `/agentic-loop resume`, in the same or a fresh session.
+
+If you use `claude-hud` (requires optional `node`), pass `--extra-cmd "node ~/.claude/agentic-loop/bin/loop-hud.mjs"` to display compact pipeline progress (`✓`/`→`/`?`/`-`/`⚠`), step name, and open-findings badge (`!N`).
 
 ### Context discipline
 
@@ -155,7 +157,7 @@ and `check-models.py` fails if anything else names a model (`install.sh` warns, 
 | Cursor | Here |
 |--------|------|
 | `.cursor/skills/`, `.cursor/agents/` | `~/.claude/skills/`, `~/.claude/agents/` |
-| `Task` tool with `model:` slugs (Grok / Sol / Gemini) <!-- models-ok --> | `Agent` tool; `model:` accepts Claude aliases (`opus` / `sonnet` / `haiku`), generated from the role map <!-- models-ok --> |
+| `Task` tool with `model:` slugs (Grok / Sol / Gemini) <!-- models-ok --> | `Agent` tool; agent frontmatter `model:` / `effort:` generated from the role map (aliases `opus` / `sonnet` / `haiku` / `fable` used for mid-session overrides) <!-- models-ok --> |
 | Parent model gate on the vendor's 1M-context models | Parent gate asks you to run `/model <planner>` |
 | Step 7 external review = a different model family (Gemini) <!-- models-ok --> | Step 7 = `external-reviewer` role, fresh adversarial context (not cross-family - see model-routing.md) |
 | Cursor hooks expose per-turn tokens | Telemetry reads `message.usage` from the session and subagent transcripts |
@@ -257,9 +259,12 @@ claude-agentic-loop/
 ├── bin/
 │   ├── verify-gate.py                (deterministic build/lint/test gate)
 │   ├── loop-state.py                 (checkpoint, caps, resume)
-│   ├── check-models.py               (role map -> agent frontmatter, drift check)
+│   ├── check-models.py               (role map -> agent frontmatter, drift check, live MSK resolve)
 │   ├── eval.py                       (record / run / report / compare)
+│   ├── loop-hud.mjs                  (optional Node.js statusline renderer for claude-hud --extra-cmd)
 │   └── _common.py
+├── tests/
+│   └── test_pipeline.py              (stdlib unittest regression suite)
 ├── evals/README.md                   (eval harness guide; cases live in ~/.claude, not here)
 └── hooks/
     ├── telemetry-collect.sh / .py    (hook entrypoint)

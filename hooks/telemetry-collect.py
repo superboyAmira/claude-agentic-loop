@@ -37,7 +37,7 @@ def main() -> int:
     event["ts"] = time.time()
 
     evt_name = payload.get("hook_event_name", "")
-    _sync_company_routing_on_session_start(evt_name)
+    _sync_company_routing_on_session_start(evt_name, payload.get("session_id"))
 
     # SessionStart / any event carrying a transcript path: refresh session.json so
     # the reporter can find the live transcript without a hook of its own.
@@ -64,8 +64,10 @@ def main() -> int:
     return 0
 
 
-def _sync_company_routing_on_session_start(evt_name: str) -> None:
-    """On SessionStart under a company profile (e.g. wb), refresh ~/.claude/agents/*.md for current MSK time."""
+def _sync_company_routing_on_session_start(evt_name: str, session_id=None) -> None:
+    """On SessionStart under a company profile (e.g. wb), record boot window per session and refresh agents/*.md."""
+    if evt_name != "SessionStart":
+        return
     try:
         from _ledger import claude_home_dir
         ch = claude_home_dir()
@@ -74,9 +76,6 @@ def _sync_company_routing_on_session_start(evt_name: str) -> None:
             return
         company = comp_file.read_text().strip().lower()
         if company in ("", "default"):
-            return
-        rt_file = ch / "agentic-loop" / "runtime-routing.json"
-        if evt_name != "SessionStart" and rt_file.is_file():
             return
         check_script = ch / "agentic-loop" / "bin" / "check-models.py"
         if not check_script.is_file():
@@ -92,13 +91,8 @@ def _sync_company_routing_on_session_start(evt_name: str) -> None:
         rpath = mod.routing_path_for(ch, company)
         if not rpath.is_file():
             return
-        roles, _, efforts, agents, _ = mod.parse_routing_file(rpath, win)
-        mod.sync_agents_for_window(ch, roles, efforts, agents)
-        mod._write_runtime_state(ch, {
-            "company": company,
-            "session_start_window": win,
-            "updated_at": dt.isoformat(timespec="seconds"),
-        })
+        roles, roles_meta, efforts, agents, _ = mod.parse_routing_file(rpath, win)
+        mod.sync_session_state(ch, company, win, dt, roles, roles_meta, efforts, agents, session_id)
     except Exception:
         pass
 

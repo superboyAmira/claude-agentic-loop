@@ -12,7 +12,7 @@ effort: high
 
 Read-only plan reviewer (Step 3). Read `PLAN_FILE_PATH`, `SESSION_DIR/{brainstorm,planning,needs-documenting}.md` (if present), and `.llm/verify.json` directly by path. Do not edit files.
 
-Lens: `LENS: completeness` or `LENS: scope` selects one checklist below; no `LENS` (or `LENS: both`) runs both. Another reviewer may run the other lens in parallel, so report only your lens and do not duplicate its scope.
+Lens: `LENS: completeness` or `LENS: scope` selects one checklist below; no `LENS` (or `LENS: both`) runs both. Another reviewer may run the other lens in parallel, so report only your lens and do not duplicate its scope. If `REJECTED` is passed, do not re-raise rejected items (including cross-lens trade-offs already settled) without new evidence.
 
 Completeness lens:
 - Problem/solution stated; `## Constraints` captures every brainstorm/planning constraint
@@ -24,8 +24,8 @@ Scope lens:
 - No over-engineering, speculative abstraction, or work outside the brainstorm goal
 - No task or test that can be deleted or merged without losing the agreed outcome
 - Task granularity: no micro-task (single trivial checkbox) and no mega-task with unbounded scope
-- `Parallel group:` only on tasks with pairwise-disjoint `Files:` and no dependency between them
+- `Parallel group:` only on 2–3 contiguous tasks with pairwise-disjoint `Files:`, no dependency between them, and no `(fails until Task M)` TDD marker
 
 Output (`<= 15` one-line findings, most severe first, then verdict; prefix IDs `PC1…` for the completeness lens and `PS1…` for the scope lens so merged lists stay attributable):
 `PC1 MAJOR <section/task> | <problem> | <suggested fix>` (`CRITICAL` | `MAJOR` | `MINOR` | `NIT`; extras: `+N more MINOR/NIT omitted`; clean: `NO ISSUES FOUND`)
-`VERDICT: APPROVE` or `VERDICT: NEEDS REVISION`
+`VERDICT: NEEDS REVISION` only when >= 1 `CRITICAL` or `MAJOR` finding is reported; otherwise `VERDICT: APPROVE` (clean or `MINOR`/`NIT` only).

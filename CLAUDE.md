@@ -2,9 +2,10 @@
 
 A Claude Code skill pack: an end-to-end agentic work loop shipped as **skills + 12
 pinned-model subagents + a deterministic verify gate + telemetry hooks**. There is no
-compiled artifact — the repo is markdown (skills/agents), python scripts (`bin/`, `hooks/`),
-and bash (`install.sh`, `sync-from-local.sh`, `release.sh`). `install.sh` copies it into
-`~/.claude/` on a client machine; `/agentic-loop` is the entry point.
+compiled artifact — the repo is markdown (skills/agents), Python scripts (`bin/`, `hooks/`,
+`tests/`), an optional Node.js HUD script (`bin/loop-hud.mjs`), and bash (`install.sh`,
+`sync-from-local.sh`, `release.sh`). `install.sh` copies it into `~/.claude/` on a client
+machine; `/agentic-loop` is the entry point.
 
 ## Navigation
 
@@ -16,7 +17,8 @@ in its sub-skill under `skills/` or in `skills/agentic-loop/references/`. There 
 
 ## Stack
 
-- Python 3.8+ (target the floor; do not use 3.9+ syntax in `bin/` or `hooks/`), stdlib only.
+- Python 3.8+ (target the floor; do not use 3.9+ syntax in `bin/`, `hooks/`, or `tests/`), stdlib only.
+- Optional Node.js ESM for `bin/loop-hud.mjs` (used only when wired into `claude-hud --extra-cmd`).
 - Bash (`set -euo pipefail`) for install / sync / release.
 - Skills and agents are Claude Code markdown; subagent `model:` / `effort:` come from the
   role map (below), never hand-set.
@@ -28,11 +30,13 @@ in its sub-skill under `skills/` or in `skills/agentic-loop/references/`. There 
 ```bash
 python3 bin/check-models.py                 # model-routing drift; the gate release.sh blocks on
 python3 bin/check-models.py --fix           # regenerate agents/*.md model/effort from the role map
-python3 -m py_compile bin/*.py hooks/*.py   # syntax-check the scripts
+python3 -m py_compile bin/*.py hooks/*.py tests/*.py   # syntax-check the scripts
+python3 -m unittest discover -s tests -v    # pipeline smoke & regression tests
 bash -n install.sh sync-from-local.sh release.sh
+node --check bin/loop-hud.mjs               # when node is available
 ./install.sh                                # client: repo -> ~/.claude
 ./sync-from-local.sh                        # maintainer: ~/.claude -> repo (no push without --push)
-./release.sh patch                          # bump VERSION + CHANGELOG + tag (refuses on drift)
+./release.sh patch                          # bump VERSION + CHANGELOG + tag (refuses on drift/test fail)
 ```
 
 `python3 bin/eval.py --help` for the eval harness (replay recorded tasks, compare runs).
@@ -57,8 +61,7 @@ bash -n install.sh sync-from-local.sh release.sh
 - **The verify gate is deterministic and blocking.** `bin/verify-gate.py` runs the project's
   build/lint/test from `.llm/verify.json` and blocks reviews and the PR on a red or stale
   tree. Never weaken `.llm/verify.json`, skip tests, or add lint suppressions to force green.
-- `bin/loop-state.py` and `.llm/loop-state.json` are the only writers of loop state; caps
-  (`references/limits.md`) are enforced by its `bump` exit codes, not by the model remembering.
+- `bin/loop-state.py` (plus `bin/verify-gate.py` updating the `verify` / `gates` fields) are the only writers of `.llm/loop-state.json` — never edit it by hand; caps (`references/limits.md`) are enforced by `loop-state.py bump` exit codes, not by the model remembering.
 - Commit messages and PR/MR descriptions: no attribution lines (no `Co-Authored-By`, no
   Claude footer).
 - Language: English for code, identifiers, comments, docs and all `.llm/` files.
@@ -69,10 +72,7 @@ bash -n install.sh sync-from-local.sh release.sh
   Do not use bash `grep`, `rg`, `find`, `cat`, `sed` for code work. Bash is for execution:
   `python3`, `bash`, `git`.
 - 3+ steps: start with `TodoWrite`. Unresolved design: plan mode before editing.
-- Definition of done: `python3 bin/check-models.py` exits 0 (no drift), `py_compile` is
-  clean on every touched script, and any shell you touched passes `bash -n`. If you changed a
-  routing map, you also ran `--fix` and (or noted the need for) `./install.sh`. Paste the
-  result; never claim a change is wired up without running `check-models.py`.
+- Definition of done: `python3 bin/check-models.py` exits 0 (no drift), `python3 -m unittest discover -s tests` passes, `py_compile` is clean on every touched Python file, `node --check bin/loop-hud.mjs` passes when `bin/loop-hud.mjs` is touched, and any shell you touched passes `bash -n`. If you changed a routing map, you also ran `--fix` and (or noted the need for) `./install.sh`. Paste the result; never claim a change is wired up without running `check-models.py`.
 - Before changing a role, grep `agents/`, `skills/` and `README.md` for its current model so
   the change lands everywhere the Role map is consulted, not just one file.
 

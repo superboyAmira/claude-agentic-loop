@@ -38,7 +38,7 @@ python3 $T analytics                                  # cross-project anonymized
 
 ## Review yield (steps 3 and 5–8)
 
-After every fixer run (and with `--total 0 --accepted 0` for clean reviewers), call `telemetry-report.py findings` for **each** reviewer that ran (`--severe-accepted` = accepted `CRITICAL` + `MAJOR`; exact repeats dropped before the fixer count as rejected). Step 3 has no fixer: record one row per lens (`plan-review-completeness`, `plan-review-scope`) with findings that the revised plan adopted as accepted.
+After every fixer run (and with `--total 0 --accepted 0 --severe-accepted 0` for clean reviewers), call `telemetry-report.py findings` for **each** reviewer that ran (`--severe-accepted` = accepted `CRITICAL` + `MAJOR`; exact repeats dropped before the fixer count as rejected). Step 3 has no fixer: record one row per lens (`plan-review-completeness`, `plan-review-scope`) with `--iteration`, `--total`, `--accepted`, and `--severe-accepted` for findings adopted into the revised plan.
 
 ## Loop cost summary & post-loop anonymized analytics
 

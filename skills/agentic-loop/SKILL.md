@@ -67,31 +67,31 @@ You are the **orchestrator**. Steps `0–2` run in the parent session; all heavy
 
 ## Every step protocol
 
-1. `loop-state.py step N in_progress` and `telemetry-report.py mark "Step N · Name"`.
+1. `loop-state.py step N in_progress` (once `.llm/loop-state.json` exists; skipped on Step -1 and pre-`init` Step 0) and `telemetry-report.py mark "Step N · Name"`.
 2. Execute the step. Before any capped attempt: `loop-state.py bump <counter> --scope <x>` (`exit 3` -> escalate per [limits.md](references/limits.md), never retry silently).
 3. Pausing mid-step for user input: `loop-state.py await "<question>"` + Stage report (`status: in progress`).
-4. Step finished: `loop-state.py step N done` -> `telemetry-report.py report --step N --name "Name"` -> fill judgement fields -> print **Stage report** in chat and append to `docs/agentic/<session>/telemetry.md`.
+4. Step finished: `loop-state.py step N done` -> `telemetry-report.py report --step N --name "Name"` -> fill judgement fields -> print **Stage report** in chat and append to `docs/agentic/<session>/telemetry.md` (once `<session>` exists).
 5. If Stage report `context:` exceeds `context_warn_tokens` (or at Step 3 / Step 4.5 cut points when elevated), recommend `/compact` or a fresh session with `/agentic-loop resume`.
 
 **End of loop** (Step 10, `eval` completion, or user stopping after an earlier phase):
 1. Print `telemetry-report.py summary` and append to `docs/agentic/<session>/telemetry.md`.
-2. Record anonymized skill analytics: `python3 $L/hooks/telemetry-report.py record-loop` (use `--status stopped` on early user stop; `loop-state.py done` / `block` also record automatically, deduplicated by `run_id`).
+2. Record anonymized skill analytics: `python3 $L/hooks/telemetry-report.py record-loop` (use `--status stopped` on early user stop; `loop-state.py done` / `block` already record automatically, deduplicated by `run_id`).
 
 ## Step 0 — Index, state, model gate, baseline
 
 1. **Existing state:** if `.llm/loop-state.json` exists and status != `done`, run `loop-state.py show` and ask **resume** / **start fresh**.
 2. **Parent model gate (steps 0–2):** follow the *Step 0 parent gate* rule in the active profile's `~/.claude/skills/agentic-loop/references/model-routing.md` (static profile: just check the parent model; dynamic profile: it prescribes `check-models.py --resolve --sync`). Skip on `skip model gate`, `from-plan`, `review-only`, `pr-only`, `resume` past step 2, `eval`. Before Steps 3 & 7 the profile's runtime rules apply too: pass `model:` to `Agent` only when the profile yields a non-null override.
 3. Read `.llm/manifest.json` -> `CLAUDE.md` -> `AGENTS.md` -> `README.md` (note stack, packages, business docs).
-4. **Verify config:** if `.llm/verify.json` is missing, run `verify-gate.py init`, cross-check with `CLAUDE.md` / `Makefile` / CI, and confirm steps with user.
-5. **Baseline:** `verify-gate.py run --label 0`. Red -> ask user: fix first / narrow gate / stop.
-6. **Git & `.gitignore`:** run `git status -sb` + `git log --oneline -5`. Ensure `.gitignore` lists `.llm/telemetry/`, `.llm/verify/`, `.llm/loop-state.json`, `.llm/loop-state.*.json` (never `.llm/` as a whole; `.llm/manifest.json` and `.llm/verify.json` stay git-trackable).
-7. `loop-state.py init --session <yyyymmdd-slug> --entry <mode>`.
-8. Print 5–10 line index summary -> Stage report -> proceed.
+4. **Git & `.gitignore`:** run `git status -sb` + `git log --oneline -5`. Ensure `.gitignore` lists `.llm/telemetry/`, `.llm/verify/`, `.llm/loop-state.json`, `.llm/loop-state.*.json` (never `.llm/` as a whole; `.llm/manifest.json` and `.llm/verify.json` stay git-trackable).
+5. **Init state (before baseline gate):** `loop-state.py init --session <yyyymmdd-slug> --entry <mode>` and `loop-state.py step 0 in_progress` (if Step -1 ran, also mark `loop-state.py step -1 done`).
+6. **Verify config:** if `.llm/verify.json` is missing, run `verify-gate.py init`, cross-check with `CLAUDE.md` / `Makefile` / CI, and confirm steps with user.
+7. **Baseline:** `verify-gate.py run --label 0` (records `verify@0` into `.llm/loop-state.json`). Red -> ask user: fix first / narrow gate / stop.
+8. Print 5–10 line index summary -> `loop-state.py step 0 done` -> Stage report -> proceed.
 
 ## User gates (must ask)
 
 - Step 0: resume vs start fresh; red baseline handling
-- After brainstorm: Write plan / Start small / Stop
+- After brainstorm: Write plan / Start now / Done
 - After plan-make: Auto review / Revise / Implement / Stop
 - Before plan-exec: plan path + `commit_per_task` (default `false`)
 - Any `LIMIT HIT` / `blocked` state, or `needs-plan-change` review finding (`+` tasks / defer / stop)

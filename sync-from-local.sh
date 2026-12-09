@@ -72,6 +72,7 @@ BIN_FILES=(
   loop-state.py
   check-models.py
   eval.py
+  loop-hud.mjs
 )
 
 INSTALLED_COMPANY="default"
@@ -80,10 +81,10 @@ if [[ -f "$CLAUDE_HOME/agentic-loop/company" ]]; then
   [[ -z "$INSTALLED_COMPANY" ]] && INSTALLED_COMPANY="default"
 fi
 
-RSYNC_FLAGS=(-a -c --delete --exclude='analytics/*.jsonl*' --exclude='analytics/summary.md' --exclude='references/model-routing.default.md')
+RSYNC_FLAGS=(-a -c --delete --exclude='analytics/*.jsonl*' --exclude='analytics/summary.md' --exclude='analytics/.analytics.lock' --exclude='references/model-routing.default.md')
 if [[ "$INSTALLED_COMPANY" != "default" ]]; then
   # When ~/.claude uses a company profile (e.g. wb), its active model-routing.md is the company copy.
-  RSYNC_FLAGS+=(--exclude='references/model-routing.md')
+  RSYNC_FLAGS+=(--exclude='references/model-routing.md' --exclude="references/model-routing.$INSTALLED_COMPANY.md")
 fi
 [[ "$DRY_RUN" -eq 1 ]] && RSYNC_FLAGS+=(--dry-run -i)
 
