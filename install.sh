@@ -2,9 +2,10 @@
 # Install claude-agentic-loop skills + agents + scripts + telemetry hooks into
 # ~/.claude (user-wide, available in every project).
 #
-#   ./install.sh              # skills, agents, scripts, hooks
-#   ./install.sh --no-hooks   # skip the telemetry hooks
-#   ./install.sh --uninstall  # remove everything this installer added
+#   ./install.sh                  # default Claude models, skills, agents, scripts, hooks
+#   ./install.sh --company wb     # WB corporate routing (coder / coder-medium / coder-mini + MSK schedule)
+#   ./install.sh --no-hooks       # skip the telemetry hooks
+#   ./install.sh --uninstall      # remove everything this installer added
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -15,15 +16,29 @@ DEST_HOOKS="$CLAUDE_HOME/agentic-loop/hooks"
 DEST_BIN="$CLAUDE_HOME/agentic-loop/bin"
 WITH_HOOKS=1
 DO_UNINSTALL=0
+COMPANY="default"
 
-for arg in "$@"; do
-  case "$arg" in
-    --no-hooks) WITH_HOOKS=0 ;;
-    --uninstall) DO_UNINSTALL=1 ;;
-    -h|--help) sed -n '2,7p' "$0"; exit 0 ;;
-    *) echo "unknown arg: $arg" >&2; exit 2 ;;
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --no-hooks) WITH_HOOKS=0; shift ;;
+    --uninstall) DO_UNINSTALL=1; shift ;;
+    --company)
+      [[ $# -ge 2 && -n "${2:-}" ]] || { echo "missing value for --company (e.g. --company wb)" >&2; exit 2; }
+      COMPANY="$2"; shift 2 ;;
+    --company=*)
+      COMPANY="${1#--company=}"; shift ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
+
+if [[ "$DO_UNINSTALL" -eq 0 && "$COMPANY" != "default" ]]; then
+  COMPANY_ROUTING="$ROOT/skills/agentic-loop/references/model-routing.$COMPANY.md"
+  if [[ ! -f "$COMPANY_ROUTING" ]]; then
+    echo "unknown --company profile '$COMPANY' (missing: skills/agentic-loop/references/model-routing.$COMPANY.md)" >&2
+    exit 2
+  fi
+fi
 
 SKILLS=(
   agentic-loop
@@ -63,7 +78,11 @@ if [[ "$DO_UNINSTALL" -eq 1 ]]; then
     echo "→ unwiring hooks"
     python3 "$DEST_HOOKS/merge-hooks.py" --target "$CLAUDE_HOME/settings.json" --uninstall || true
   fi
-  rm -rf "${DEST_HOOKS:?}" "${DEST_BIN:?}" "$CLAUDE_HOME/agentic-loop/VERSION" "$CLAUDE_HOME/agentic-loop/.source-repo"
+  rm -rf "${DEST_HOOKS:?}" "${DEST_BIN:?}" \
+         "$CLAUDE_HOME/agentic-loop/VERSION" \
+         "$CLAUDE_HOME/agentic-loop/.source-repo" \
+         "$CLAUDE_HOME/agentic-loop/company" \
+         "$CLAUDE_HOME/agentic-loop/runtime-routing.json"
   echo "Done. Kept your data: ~/.claude/agentic-loop/{telemetry,evals,analytics}/ and project .llm/ files."
   exit 0
 fi
@@ -130,6 +149,22 @@ cp "$ROOT/bin/_common.py" \
 chmod +x "$DEST_BIN"/*.py
 cp "$ROOT/VERSION" "$CLAUDE_HOME/agentic-loop/VERSION"
 printf '%s\n' "$ROOT" > "$CLAUDE_HOME/agentic-loop/.source-repo"
+printf '%s\n' "$COMPANY" > "$CLAUDE_HOME/agentic-loop/company"
+
+if [[ "$COMPANY" != "default" ]]; then
+  echo "→ activating company routing profile: $COMPANY"
+  cp "$DEST_SKILLS/agentic-loop/references/model-routing.md" \
+     "$DEST_SKILLS/agentic-loop/references/model-routing.default.md"
+  cp "$ROOT/skills/agentic-loop/references/model-routing.$COMPANY.md" \
+     "$DEST_SKILLS/agentic-loop/references/model-routing.md"
+else
+  rm -f "$DEST_SKILLS/agentic-loop/references/model-routing.default.md" \
+        "$CLAUDE_HOME/agentic-loop/runtime-routing.json"
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+  python3 "$DEST_BIN/check-models.py" --root "$CLAUDE_HOME" --company "$COMPANY" --fix
+fi
 
 if [[ "$WITH_HOOKS" -eq 1 ]]; then
   if ! command -v python3 >/dev/null 2>&1; then

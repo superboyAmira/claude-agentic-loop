@@ -17,7 +17,8 @@ wires itself up.
 git clone https://github.com/superboyAmira/claude-agentic-loop.git
 cd claude-agentic-loop
 chmod +x install.sh
-./install.sh                 # skills + agents + scripts + telemetry hooks
+./install.sh                 # default profile + skills + agents + scripts + telemetry hooks
+./install.sh --company wb    # WB corporate routing profile (+ automatic MSK time-window switching)
 ./install.sh --no-hooks      # skip telemetry wiring
 ./install.sh --uninstall     # remove everything
 ```
@@ -119,11 +120,13 @@ task), not for role-play.
 ## Models: roles, resolved in one place
 
 Skills, agent prompts and this README refer to **roles** - `planner`, `plan-reviewer`,
-`executor`, `reviewer`, `external-reviewer`, `cheap`. The only file that maps roles to models is
-[`model-routing.md`](skills/agentic-loop/references/model-routing.md). Claude Code needs a literal
-`model:` (and optional `effort:`) in agent frontmatter, so `bin/check-models.py --fix` generates
-those lines from the role map, and `check-models.py` fails if anything else names a model (`install.sh` warns,
-`release.sh` refuses).
+`executor`, `reviewer`, `external-reviewer`, `cheap`. The only files that map roles to models are
+[`model-routing.md`](skills/agentic-loop/references/model-routing.md) (default profile) and
+[`model-routing.wb.md`](skills/agentic-loop/references/model-routing.wb.md) (`./install.sh --company wb`,
+with automatic Moscow-time `10:00–19:00` vs `19:00–10:00` / weekend switching via the `SessionStart`
+hook and `check-models.py --resolve`). Claude Code needs a literal `model:` (and optional `effort:`)
+in agent frontmatter, so `bin/check-models.py --fix` generates those lines from the active role map,
+and `check-models.py` fails if anything else names a model (`install.sh` warns, `release.sh` refuses).
 
 | Agent | Role | Job |
 |-------|------|-----|
@@ -236,8 +239,8 @@ claude-agentic-loop/
 ├── README.md
 ├── LICENSE
 ├── skills/
-│   ├── agentic-loop/SKILL.md + analytics/ + references/{model-routing,limits,verify-gate,loop-state,
-│   │                          context-discipline,stage-report,session-docs,step-minus-one,telemetry-hooks}.md
+│   ├── agentic-loop/SKILL.md + analytics/ + references/{model-routing,model-routing.wb,limits,verify-gate,
+│   │                          loop-state,context-discipline,stage-report,session-docs,step-minus-one,telemetry-hooks}.md
 │   ├── agentic-loop-brainstorm/SKILL.md
 │   ├── agentic-loop-plan-make/SKILL.md + references/plan-template.md
 │   ├── agentic-loop-plan-exec/SKILL.md + references/task-prompt.md

@@ -74,10 +74,20 @@ BIN_FILES=(
   eval.py
 )
 
-RSYNC_FLAGS=(-a -c --delete --exclude='analytics/*.jsonl*' --exclude='analytics/summary.md')
+INSTALLED_COMPANY="default"
+if [[ -f "$CLAUDE_HOME/agentic-loop/company" ]]; then
+  INSTALLED_COMPANY="$(tr -d '[:space:]' < "$CLAUDE_HOME/agentic-loop/company")"
+  [[ -z "$INSTALLED_COMPANY" ]] && INSTALLED_COMPANY="default"
+fi
+
+RSYNC_FLAGS=(-a -c --delete --exclude='analytics/*.jsonl*' --exclude='analytics/summary.md' --exclude='references/model-routing.default.md')
+if [[ "$INSTALLED_COMPANY" != "default" ]]; then
+  # When ~/.claude uses a company profile (e.g. wb), its active model-routing.md is the company copy.
+  RSYNC_FLAGS+=(--exclude='references/model-routing.md')
+fi
 [[ "$DRY_RUN" -eq 1 ]] && RSYNC_FLAGS+=(--dry-run -i)
 
-echo "→ pulling installed copy from $CLAUDE_HOME"
+echo "→ pulling installed copy from $CLAUDE_HOME (profile: $INSTALLED_COMPANY)"
 
 missing=0
 for name in "${SKILLS[@]}"; do
@@ -93,6 +103,16 @@ for name in "${SKILLS[@]}"; do
     rsync "${RSYNC_FLAGS[@]}" "$SRC_SKILLS/$name/" "$ROOT/skills/$name/" >/dev/null
   fi
 done
+
+if [[ "$INSTALLED_COMPANY" != "default" && -f "$SRC_SKILLS/agentic-loop/references/model-routing.md" ]]; then
+  COMPANY_DST="$ROOT/skills/agentic-loop/references/model-routing.$INSTALLED_COMPANY.md"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    diff -q "$SRC_SKILLS/agentic-loop/references/model-routing.md" "$COMPANY_DST" >/dev/null 2>&1 \
+      || echo "  would update: skills/agentic-loop/references/model-routing.$INSTALLED_COMPANY.md"
+  else
+    cp "$SRC_SKILLS/agentic-loop/references/model-routing.md" "$COMPANY_DST"
+  fi
+fi
 
 if [[ "$DRY_RUN" -eq 0 ]] && [[ -f "$SRC_SKILLS/agentic-loop/analytics/loops.jsonl" ]] && command -v python3 >/dev/null 2>&1; then
   python3 - "$SRC_SKILLS/agentic-loop/analytics" "$ROOT/skills/agentic-loop/analytics" "$ROOT/hooks" <<'PY'
@@ -122,6 +142,11 @@ for name in "${AGENTS[@]}"; do
     cp "$SRC_AGENTS/$name.md" "$ROOT/agents/$name.md"
   fi
 done
+
+if [[ "$DRY_RUN" -eq 0 && "$INSTALLED_COMPANY" != "default" ]] && command -v python3 >/dev/null 2>&1; then
+  # Keep prompt body edits from ~/.claude/agents, while restoring default profile frontmatter in the repo.
+  python3 "$ROOT/bin/check-models.py" --root "$ROOT" --company default --fix >/dev/null
+fi
 
 for f in "${HOOK_FILES[@]}"; do
   if [[ ! -f "$SRC_HOOKS/$f" ]]; then
