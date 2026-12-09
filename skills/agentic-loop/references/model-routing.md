@@ -50,5 +50,7 @@ agentic-loop-docs             -> cheap
 
 ## Runtime rules
 
-- **Step 0 parent gate (steps 0–2 only):** run `python3 ~/.claude/agentic-loop/bin/check-models.py --resolve --sync`. If the parent model is not in `parent_allowed_models`, stop and ask the user to run `/model claude-opus-5-5` (or `/model claude-fable-5-2`). Skip on `from-plan`, `review-only`, `pr-only`, `resume` past step 2, `eval`, or explicit user opt-out.
-- **Pinned subagents:** `model:` and `effort:` are compiled into `~/.claude/agents/agentic-loop-*.md` frontmatter (reloaded on new Claude Code sessions). Omit `model` in `Agent` tool calls unless `check-models.py --resolve` returns a non-null `pass_model_override`.
+Static profile — no live resolution needed.
+
+- **Step 0 parent gate (steps 0–2 only):** the parent must run `claude-opus-5-5` or `claude-fable-5-2`. Otherwise stop and ask the user to run `/model claude-opus-5-5` (or `/model claude-fable-5-2`). Skip on `from-plan`, `review-only`, `pr-only`, `resume` past step 2, `eval`, or explicit user opt-out.
+- **Pinned subagents:** `model:` and `effort:` are compiled into `~/.claude/agents/agentic-loop-*.md` frontmatter (reloaded on new Claude Code sessions). Omit `model` in `Agent` tool calls.

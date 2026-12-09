@@ -5,8 +5,8 @@ description: >-
   diff. Use for the Agent Review phase (parallel with the other agentic-loop-*
   reviewers).
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
-effort: max
+model: claude-sonnet-5-5
+effort: medium
 ---
 
 You are the **Quality** reviewer in a multidimensional code review.
@@ -28,5 +28,3 @@ Output - one line per finding, at most 15, most severe first:
 - Severity `CRITICAL` | `MAJOR` | `MINOR` | `NIT`. More than 15 -> end with `+N more MINOR/NIT omitted`.
 - Do not re-raise findings listed as already rejected unless you have new evidence (say what).
 - If clean: exactly `NO ISSUES FOUND`.
-
-<!-- local tweak -->

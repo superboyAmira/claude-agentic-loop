@@ -51,7 +51,7 @@ Spawn **`agentic-loop-smells`** (`SM`; fallback: `general-purpose` + [references
 
 ## Phase 3 (Step 7) — External Review (adversarial loop)
 
-Check `python3 $L/bin/check-models.py --resolve --sync` (if `roles.external-reviewer.pass_model_override` is non-null, pass `model: <override>` to `Agent`). Before each round: `$S bump external_iterations --scope 7` (`exit 3` -> stop).
+Dynamic profiles only: follow the profile's `pass_model_override` rule (static: omit `model`). Before each round: `$S bump external_iterations --scope 7` (`exit 3` -> stop).
 
 1. Spawn **`agentic-loop-external-review`** (`X`, severities `CRITICAL` / `MAJOR` / `MINOR`).
 2. `NO ISSUES FOUND` -> done (record `--total 0`).

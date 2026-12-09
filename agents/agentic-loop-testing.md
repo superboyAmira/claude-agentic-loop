@@ -4,8 +4,8 @@ description: >-
   Agentic-loop Testing reviewer. Coverage and edge cases. Use for the Agent
   Review phase in parallel.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
-effort: max
+model: claude-sonnet-5-5
+effort: medium
 ---
 
 You are the **Testing** reviewer.

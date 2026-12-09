@@ -5,8 +5,8 @@ description: >-
   conventions, duplication vs abstraction, and naming/layout/logging patterns on
   the branch diff.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
-effort: max
+model: claude-sonnet-5-5
+effort: medium
 ---
 
 You are the **Code Smells** reviewer (Step 6).

@@ -35,7 +35,6 @@ description: >-
 ```bash
 L=~/.claude/agentic-loop
 python3 $L/bin/loop-state.py show                      # current checkpoint + next step
-python3 $L/bin/check-models.py --resolve --sync        # active profile, allowed planner models, MSK override
 python3 $L/bin/verify-gate.py check --label 4.5        # fast fingerprint check (or `run --label 4.5`)
 python3 $L/hooks/telemetry-report.py mark "Step N · Name"
 python3 $L/hooks/telemetry-report.py report --step N --name "Name"
@@ -81,7 +80,7 @@ You are the **orchestrator**. Steps `0–2` run in the parent session; all heavy
 ## Step 0 — Index, state, model gate, baseline
 
 1. **Existing state:** if `.llm/loop-state.json` exists and status != `done`, run `loop-state.py show` and ask **resume** / **start fresh**.
-2. **Parent model gate (steps 0–2):** run `python3 $L/bin/check-models.py --resolve --sync`. If steps 1–2 will run and parent model is not in `parent_allowed_models`, stop and ask user for `/model <first allowed>`. Skip on `skip model gate`, `from-plan`, `review-only`, `pr-only`, `resume` past step 2, `eval`. (Also run `--resolve --sync` before Steps 3 & 7; pass `model: <pass_model_override>` to `Agent` only if non-null.)
+2. **Parent model gate (steps 0–2):** follow the *Step 0 parent gate* rule in the active profile's `~/.claude/skills/agentic-loop/references/model-routing.md` (static profile: just check the parent model; dynamic profile: it prescribes `check-models.py --resolve --sync`). Skip on `skip model gate`, `from-plan`, `review-only`, `pr-only`, `resume` past step 2, `eval`. Before Steps 3 & 7 the profile's runtime rules apply too: pass `model:` to `Agent` only when the profile yields a non-null override.
 3. Read `.llm/manifest.json` -> `CLAUDE.md` -> `AGENTS.md` -> `README.md` (note stack, packages, business docs).
 4. **Verify config:** if `.llm/verify.json` is missing, run `verify-gate.py init`, cross-check with `CLAUDE.md` / `Makefile` / CI, and confirm steps with user.
 5. **Baseline:** `verify-gate.py run --label 0`. Red -> ask user: fix first / narrow gate / stop.

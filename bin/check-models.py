@@ -32,11 +32,7 @@ ROUTING_DEFAULT = REF_DIR / "model-routing.md"
 MSK_TZ = timezone(timedelta(hours=3), name="MSK")
 
 MODEL_WORDS = re.compile(
-    r"\b("
-    r"opus|sonnet|haiku|fable|gemini|grok|codex|gpt-[\w.]+"
-    r"|coder-(?:mini|medium)|llm-(?:small|medium)(?:-prod)?"
-    r"|qwen[\w.-]*|deepseek[\w.-]*|mimo[\w.-]*|laguna[\w.-]*|berrylm[\w.-]*"
-    r")\b",
+    r"\b(opus|sonnet|haiku|fable|gemini|grok|codex|gpt-[\w.]+|coder(?:-(?:mini|medium))?)\b",
     re.IGNORECASE,
 )
 ROLE_LINE = re.compile(r"^([a-z][a-z-]*)\s*=\s*(msk\([^)]+\)|\S+)(?:\s+(\S+))?\s*$")

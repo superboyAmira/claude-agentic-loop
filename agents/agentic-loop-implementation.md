@@ -4,8 +4,8 @@ description: >-
   Agentic-loop Implementation reviewer. Checks code against the plan. Use for
   the Agent Review phase in parallel.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
-effort: max
+model: claude-sonnet-5-5
+effort: medium
 ---
 
 You are the **Implementation** reviewer.
