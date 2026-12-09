@@ -50,8 +50,8 @@ You are the **orchestrator**. Steps `0–2` run in the parent session; all heavy
 | 0 | Index | Below (index files + model gate + baseline gate) | parent (`planner` if 1–2 run) |
 | 1 | Brainstorm | `agentic-loop-brainstorm` skill -> `docs/agentic/<session>/` | parent `planner` |
 | 2 | Plan Make | `agentic-loop-plan-make` skill -> `docs/plans/*.md` + session docs | parent `planner` |
-| 3 | Plan Review | `Agent` -> `agentic-loop-plan-review` (paths only) | `plan-reviewer` |
-| 4 | Plan Exec | `agentic-loop-plan-exec` skill: `Agent` -> `agentic-loop-implementer` per task | `executor` |
+| 3 | Plan Review | `Agent` x2 -> `agentic-loop-plan-review` (paths only, `LENS: completeness` + `LENS: scope`, one message) | `plan-reviewer` |
+| 4 | Plan Exec | `agentic-loop-plan-exec` skill: `Agent` -> `agentic-loop-implementer` per task; tasks sharing a `Parallel group` fan out together, one gate per batch | `executor` |
 | 4.5 | Verify gate | `verify-gate.py check --label 4.5` (else `run`) + `agentic-loop-fixer` on red | gate (`executor` on red) |
 | 5–8 | Reviews | `agentic-loop-review` skill (`git diff --stat` in parent; pinned reviewers + fixer) | `reviewer` + `external-reviewer` |
 | 9 | Docs & PR | `agentic-loop-docs-pr` skill: `Agent` -> `agentic-loop-docs`, gate `check`, push & PR | `cheap` |

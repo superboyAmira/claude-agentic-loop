@@ -107,15 +107,22 @@ worktree at the original base commit, `report` / `compare` across labels) and me
 gate pass rate, hidden acceptance checks, finished-vs-blocked, review yield, tokens and cost.
 Prompt or routing changes become measurable instead of guesswork. See [`evals/README.md`](evals/README.md).
 
-## Design decision: sequential execution
+## Design decision: bounded parallel execution
 
-Plan tasks run **one at a time**, and there is no "team of implementer agents". That is a
-choice, not an omission. Coding tasks share files and the build, so parallel implementers mostly
-produce conflicts and duplicated work at several times the token cost; Anthropic's own
-multi-agent write-up notes that most coding tasks have far fewer truly parallelizable parts than
-research. Parallelism is used only where work is independent and read-only: the five review
-dimensions in step 5. Subagents exist here for **context isolation** (a fresh, small context per
-task), not for role-play.
+Plan tasks run **one batch at a time**, and there is no "team of implementer agents". Coding
+tasks share files and the build, so parallel implementers mostly produce conflicts and duplicated
+work at several times the token cost; Anthropic's own multi-agent write-up notes that most coding
+tasks have far fewer truly parallelizable parts than research. So parallelism is opt-in and
+bounded: a plan may mark 2-3 tasks with the same `Parallel group:` line only when their `Files:`
+blocks are pairwise-disjoint and no task needs another's output. Those fan out as one message of
+implementers behind **one** gate per group; everything else runs alone, in plan order. Group
+members do not write the plan or progress file - the orchestrator marks their checkboxes once
+the group gate is green - so two agents never race the same file.
+
+Step 3 uses the same rule for a read-only split: two `agentic-loop-plan-review` agents, one
+looking for gaps (`LENS: completeness`), one for excess (`LENS: scope`), in one message with a
+merged verdict. Step 5 keeps its five independent review dimensions. Subagents exist here for
+**context isolation** (a fresh, small context per task), not for role-play.
 
 ## Models: roles, resolved in one place
 
@@ -131,8 +138,8 @@ and `check-models.py` fails if anything else names a model (`install.sh` warns, 
 | Agent | Role | Job |
 |-------|------|-----|
 | `agentic-loop-bootstrap` | `cheap` | step -1 - isolated repo scan, `.llm/manifest.json`, `.llm/verify.json`, `.gitignore` |
-| `agentic-loop-plan-review` | `plan-reviewer` | step 3 - plan quality gate (distilled findings + verdict) |
-| `agentic-loop-implementer` | `executor` | step 4 - implements one plan task in a fresh context |
+| `agentic-loop-plan-review` | `plan-reviewer` | step 3 - plan quality gate, one lens each (`completeness` / `scope`), two run in parallel |
+| `agentic-loop-implementer` | `executor` | step 4 - implements one plan task in a fresh context (1-3 in parallel inside a `Parallel group`) |
 | `agentic-loop-quality` | `reviewer` | review - best practices |
 | `agentic-loop-implementation` | `reviewer` | review - conformance to plan |
 | `agentic-loop-testing` | `reviewer` | review - coverage / edge cases |

@@ -14,8 +14,9 @@
 
 ## Development & Testing Approach
 - **Testing**: [TDD / Code-first] — every implementation task includes unit tests (and integration/e2e where applicable)
-- Complete tasks sequentially; verify gate must be green before the next task (mark intentional TDD intermediate states `(fails until Task N)`)
+- Tasks run one **batch** at a time: a single task, or a `Parallel group` of 2–3 disjoint tasks. Verify gate must be green before the next batch (mark intentional TDD intermediate states `(fails until Task N)`)
 - Never delete, skip, or weaken existing tests or lint rules
+- `Parallel group: <id>` on a task line is opt-in and only for 2–3 tasks whose `Files:` blocks are pairwise-disjoint with no dependency between them (shared build artifact or "needs task N first" -> leave ungrouped). Ungrouped tasks always run alone.
 
 ## Verification
 - Gate (`.llm/verify.json`): [list steps, e.g. build · vet · lint · test]
@@ -29,6 +30,7 @@
 ### Task 1: [specific name]
 **Files:**
 - Create / Modify: `path/to/file`
+**Parallel group:** [id, or delete this line]
 
 - [ ] implementation step
 - [ ] write success & error/edge-case tests

@@ -669,7 +669,8 @@ def main():
     p = sub.add_parser("findings", help="record one reviewer's yield after the fixer ran")
     p.add_argument("--step", required=True)
     p.add_argument("--reviewer", required=True, help="quality | implementation | testing | documentation | "
-                                                     "simplification | smells | external | critical")
+                                                     "simplification | smells | external | critical | "
+                                                     "plan-review-completeness | plan-review-scope")
     p.add_argument("--total", type=int, required=True, help="findings the reviewer reported")
     p.add_argument("--accepted", type=int, required=True, help="findings the fixer fixed")
     p.add_argument("--rejected", type=int, default=None, help="findings the fixer rejected (default total-accepted)")

@@ -8,9 +8,9 @@ Single source of truth parsed by `loop-state.py` (rows `` | `key` | number | ``)
 
 | Key | Cap | Counts | `--scope` | On hit |
 |-----|-----|--------|-----------|--------|
-| `plan_review_rounds` | 2 | step 3 `NEEDS REVISION` -> revise -> re-review rounds | `3` | escalate |
+| `plan_review_rounds` | 2 | step 3 `NEEDS REVISION` -> revise -> re-review rounds (both lenses run in parallel inside one round) | `3` | escalate |
 | `task_retries` | 1 | fresh-subagent retries of one plan task | `task-N` | escalate |
-| `task_loop_iterations` | 20 | task subagents spawned in step 4 | `4` | escalate |
+| `task_loop_iterations` | 20 | batches in step 4 (a parallel group of 2–3 tasks counts once) | `4` | escalate |
 | `verify_repairs` | 2 | fixer runs spent turning a red gate green | gate label (`4`, `4.5`, `5`…`9`) | escalate |
 | `review_iterations` | 2 | step 5 reviewers -> fixer cycles | `5` | stop cycling, record leftovers, continue |
 | `external_iterations` | 2 | step 7 review -> fixer cycles | `7` | stop cycling, record leftovers, continue |
@@ -32,7 +32,7 @@ python3 ~/.claude/agentic-loop/bin/loop-state.py bump verify_repairs --scope 4.5
 | 1 | user picks Write plan / Start now / Done, and `brainstorm.md` written | user stops |
 | 2 | plan file + `planning.md` written | user stops |
 | 3 | plan review `APPROVE`, or user overrides | `plan_review_rounds` -> escalate |
-| 4 | every plan checkbox is `[x]` **and** last task gate is green | `task_retries` / `task_loop_iterations` -> escalate |
+| 4 | every plan checkbox is `[x]` **and** the last batch gate is green | `task_retries` / `task_loop_iterations` -> escalate |
 | 4.5 | `verify-gate.py check` exits 0 | `verify_repairs[4.5]` -> escalate |
 | 5 | all 5 clean, **or** only `MINOR`/`NIT` in round (fixed once), **or** fixer accepted 0, **or** `review_iterations`; gate green | `verify_repairs[5]` -> escalate |
 | 6 | one smells pass (+ fixer if needed); gate green | `verify_repairs[6]` -> escalate |

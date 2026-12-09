@@ -42,6 +42,7 @@ ALLOWED_COUNTERS = (
 ALLOWED_REVIEWERS = {
     "quality", "implementation", "testing", "documentation", "simplification",
     "smells", "external", "critical", "critical-quality", "critical-implementation",
+    "plan-review-completeness", "plan-review-scope",
 }
 ALLOWED_SUBAGENTS = {
     "agentic-loop-bootstrap", "agentic-loop-plan-review", "agentic-loop-implementer",
