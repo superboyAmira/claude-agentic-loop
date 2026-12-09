@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 - 2026-12-09
+
+- 640a369 Fix pipeline logic leaks, WB routing, parallel contracts, analytics, and HUD
+- 0b37d82 Parallelize step 3 plan review and step 4 disjoint task groups
+- 59f44cf hud
+- 7d0ab41 Trim skill/agent/references docs; drop redundant model lists from routing
+- 865826f Add WB corporate routing profile with MSK time-window model switching
+- 3b091e1 Isolate orchestrator context across all steps with 12 pinned subagents
+- 3cfe7cc Reduce heavy loop iteration caps and add anonymized skill-level analytics
+- 386e8cb Update model routing and agent model/effort pinning
+
+
 ## 1.1.1 - 2026-09-21
 
 - Projects bootstrapped before 1.1 skip Step -1, so their `.gitignore` never got the new
