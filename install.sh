@@ -145,8 +145,9 @@ cp "$ROOT/bin/_common.py" \
    "$ROOT/bin/loop-state.py" \
    "$ROOT/bin/check-models.py" \
    "$ROOT/bin/eval.py" \
+   "$ROOT/bin/loop-hud.mjs" \
    "$DEST_BIN/"
-chmod +x "$DEST_BIN"/*.py
+chmod +x "$DEST_BIN"/*.py "$DEST_BIN/loop-hud.mjs"
 cp "$ROOT/VERSION" "$CLAUDE_HOME/agentic-loop/VERSION"
 printf '%s\n' "$ROOT" > "$CLAUDE_HOME/agentic-loop/.source-repo"
 printf '%s\n' "$COMPANY" > "$CLAUDE_HOME/agentic-loop/company"
