@@ -73,12 +73,14 @@ steps from `.llm/verify.json`), acceptance + docs tasks at the end.
 
 | Option | Action |
 |--------|--------|
-| Auto review | `Agent` -> `agentic-loop-plan-review`. On `NEEDS REVISION`: `loop-state.py bump plan_review_rounds --scope 3` (exit 3 -> ask the user: approve as is / revise together / stop), fix plan + docs, re-ask |
+| Auto review | `Agent` -> `agentic-loop-plan-review`, passing **paths only** (`PLAN_FILE_PATH`, `SESSION_DIR`, `.llm/verify.json`) — never paste the plan into the prompt. On `NEEDS REVISION`: `loop-state.py bump plan_review_rounds --scope 3` (exit 3 -> ask the user: approve as is / revise together / stop), fix plan + docs, re-ask |
 | Revise with me | Interactive revision |
 | Implement | `loop-state.py gate plan-review pass` -> `agentic-loop-plan-exec` |
 | Done | Stop |
 
-No coding in this skill. Stage report after plan-make and after plan-review.
+No coding in this skill. Stage report after plan-make and after plan-review. Step 3 -> Step 4 is a
+natural context cut point: if `context:` is elevated after planning Q&A, recommend `/compact` or
+starting a fresh session with `/agentic-loop resume` before implementation starts.
 
 ## Principles
 

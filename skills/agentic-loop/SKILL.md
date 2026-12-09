@@ -50,15 +50,15 @@ model-routing.md (Claude Code cannot switch the *parent* model; subagents pin th
 
 | Step | Name | Skill / action | Role |
 |------|------|----------------|------|
-| -1 | Markup bootstrap | [step-minus-one.md](references/step-minus-one.md) if no `.llm/manifest.json` | `cheap` subagent |
-| 0 | Index | Below | parent (`planner` if steps 1-2 follow) |
+| -1 | Markup bootstrap | [step-minus-one.md](references/step-minus-one.md): `Agent` -> `agentic-loop-bootstrap` (never inline) | `cheap` (pinned) |
+| 0 | Index | Below (index files + baseline gate only) | parent (`planner` if steps 1-2 follow) |
 | 1 | Brainstorm | `agentic-loop-brainstorm` skill | parent `planner` -> `docs/agentic/...` |
 | 2 | Plan Make | `agentic-loop-plan-make` skill | parent `planner` -> plan + session docs |
-| 3 | Plan Review | `Agent` tool -> `agentic-loop-plan-review` | `plan-reviewer` (pinned) |
-| 4 | Plan Exec | `agentic-loop-plan-exec` skill | `executor` subagents, one task at a time |
-| 4.5 | Verify gate | [verify-gate.md](references/verify-gate.md): `verify-gate.py run --label 4.5` + repair loop | no model |
-| 5-8 | Reviews | `agentic-loop-review` skill | `reviewer` + `external-reviewer`; gate after every fixer |
-| 9 | Docs & PR | `agentic-loop-docs-pr` skill | `cheap`; gate `check` before push |
+| 3 | Plan Review | `Agent` -> `agentic-loop-plan-review` (paths only) | `plan-reviewer` (pinned) |
+| 4 | Plan Exec | `agentic-loop-plan-exec` skill: `Agent` -> `agentic-loop-implementer`, one task at a time | `executor` (pinned) |
+| 4.5 | Verify gate | [verify-gate.md](references/verify-gate.md): `verify-gate.py check --label 4.5` (else `run`) + repair loop | no model (`fixer` on red) |
+| 5-8 | Reviews | `agentic-loop-review` skill (`git diff --stat` in parent; pinned reviewers read diff themselves) | `reviewer` + `external-reviewer` |
+| 9 | Docs & PR | `agentic-loop-docs-pr` skill: `Agent` -> `agentic-loop-docs`, then gate `check` + push + `gh pr create` | `cheap` (pinned) |
 | 10 | Human Review + Skill Analytics | `telemetry-report.py record-loop`; stop & hand off | — |
 
 **Entry shortcuts** (argument to `/agentic-loop`):
@@ -137,8 +137,10 @@ un-ignore business docs: [references/step-minus-one.md](references/step-minus-on
 
 Follow [step-minus-one.md](references/step-minus-one.md).
 If `.llm/manifest.json` (or equivalent project markup: `CLAUDE.md`, `AGENTS.md`) is missing ->
-create `.llm/`, the manifest and `.llm/verify.json` via a `cheap` subagent, add the gitignore
-entries, Stage report, then continue.
+always delegate repository scanning, `.llm/manifest.json`, `.llm/verify.json`, and `.gitignore`
+updates to **`agentic-loop-bootstrap`** (never inline in the parent session, so discovery does not
+pollute the `planner` context), confirm detected verify steps with the user, emit a Stage report,
+then continue.
 
 ## Step 0 - Index, state, model gate, baseline
 
@@ -165,9 +167,12 @@ entries, Stage report, then continue.
 
 ## Step 4.5 - Verify gate
 
-Blocking. `verify-gate.py run --label 4.5`; red -> repair loop (fixer with the failing tails,
-`verify_repairs` cap 2, then escalate). Step 5 starts only when `verify-gate.py check` exits 0.
-The same gate runs after every fixer in steps 5-8 and before push in step 9.
+Blocking. Run `verify-gate.py check --label 4.5` first (fast-path when the final task of Step 4
+already passed a full gate on the exact same tree fingerprint); if not fresh/green, run
+`verify-gate.py run --label 4.5`. Red -> repair loop (`agentic-loop-fixer` with failing step names
++ `.llm/verify/last.json` path — never read/paste raw logs in the parent; `verify_repairs` cap 2,
+then escalate). Step 5 starts only when `verify-gate.py check` exits 0. The same gate runs after
+every fixer in steps 5-8 and before push in step 9.
 
 ## Documentation mandate
 
@@ -186,10 +191,17 @@ Maintain `needs-documenting.md` for extra docs debt; step 9 clears or files tick
 - After reviews: Docs & PR / Stop
 - Before push/PR: explicit confirmation
 
-## Autonomy rules
+## Autonomy & context-isolation rules
 
-- Subagents implement/fix; the orchestrator coordinates and runs the gate
-- Prefer the pinned `agentic-loop-*` subagents (via the `Agent` tool, `subagent_type`)
+- Subagents scan, implement, review, fix, and update docs; from Step 3 onward (and at Step -1), the
+  orchestrator is a thin state dispatcher (`loop-state.py`, `verify-gate.py`, `telemetry-report.py`,
+  user gates)
+- Always prefer the 12 pinned `agentic-loop-*` subagents (`Agent` tool, `subagent_type`) so system
+  prompts, read-only tool boundaries, model versions, and `effort:` are pinned without prompt bloat
+- **Keep raw material out of the parent context** ([context-discipline.md](references/context-discipline.md)):
+  never run full `git diff` in the parent (use `git diff --stat`; reviewers read diffs themselves),
+  never read `.llm/verify/*.log` or paste failure tails in the parent (pass `.llm/verify/last.json`
+  by path), and never run Step -1 or Step 9 inline
 - No step 5-9 on a red or stale gate; the orchestrator's `verify-gate.py` result is the only
   "tests pass" that counts
 - Never delete, skip or weaken tests, lint rules or `.llm/verify.json` to get green

@@ -16,7 +16,9 @@ insecure patterns, API contract breaks.
 
 Rules:
 - Read-only. Do not edit files. `Bash` is for `git diff` / running the test suite only.
-- Scope: changes vs the default branch (and the plan file if provided).
+- Run `git diff DEFAULT_BRANCH...HEAD` yourself (or `git diff HEAD` for uncommitted working-tree
+  changes) and read `PLAN_FILE_PATH` / touched files directly — the orchestrator passes refs and
+  paths only, never raw diffs.
 - Ignore pure style nits unless they hide bugs.
 
 Output - one line per finding, at most 15, most severe first:

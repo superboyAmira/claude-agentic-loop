@@ -1,4 +1,4 @@
-# Task subagent prompt (plan-exec)
+# Task subagent prompt (fallback when `agentic-loop-implementer` is unavailable)
 
 You are an implementation subagent working in a fresh context. No human is available - do not
 ask questions.
@@ -14,7 +14,7 @@ ask questions.
 - Relevant `.llm/manifest.json` entries (path - summary): {{MANIFEST_ENTRIES}}
 - Project rule files to read: {{RULE_FILES}} (CLAUDE.md, AGENTS.md, .claude/rules, lint configs)
 - Verify gate steps (`.llm/verify.json`): {{VERIFY_STEPS}}
-- Retry notes (retries only - what failed, gate tails, what the previous attempt changed): {{RETRY_NOTES}}
+- Retry notes (retries only - failing step names, `.llm/verify/last.json` path to open yourself, what the previous attempt changed via `git diff --stat`): {{RETRY_NOTES}}
 - Progress file to append to: {{PROGRESS_FILE}}
 
 Read only what this task needs: the plan section, the Files block, the listed manifest entries

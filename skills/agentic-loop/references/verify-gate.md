@@ -13,17 +13,20 @@ Only the orchestrator's gate run counts. A subagent saying "tests pass" is not a
 G=~/.claude/agentic-loop/bin/verify-gate.py
 python3 $G init              # detect commands -> .llm/verify.json (then confirm with the user)
 python3 $G run --label 4.5   # run; exit 0 green, 1 red, 2 not configured
-python3 $G check             # exit 0 only if the last full run is green AND the code is unchanged since
+python3 $G check --label 4.5 # exit 0 only if the last full run is green AND the code is unchanged since
 python3 $G show              # config in effect (or what detection would produce)
 ```
 
-`run` prints one JSON object (`status`, `failed`, per-step `status`/`reason`/`log`) and writes
-`.llm/verify/last.json` (with the last 60 lines of every failing step) plus full logs in
-`.llm/verify/<step>.log`. It also updates `.llm/loop-state.json` (`verify`, `gates["verify@<label>"]`)
-and appends a `verify` event to the telemetry ledger.
+`run` prints one compact JSON object (`status`, `failed`, per-step `status`/`reason`/`log`) so the
+orchestrator never ingests raw build/test output; it writes `.llm/verify/last.json` (with the last
+60 lines of every failing step) plus full logs in `.llm/verify/<step>.log`. It also updates
+`.llm/loop-state.json` (`verify`, `gates["verify@<label>"]`) and appends a `verify` event to the
+telemetry ledger.
 
 `check` compares a fingerprint of `HEAD` + working-tree diff + untracked files (excluding `.llm/`,
 `docs/agentic/`, `docs/plans/`), so a green run goes stale as soon as code changes. Stale = red.
+When `--label <label>` is passed and `check` succeeds, it also records `gates["verify@<label>"] = pass`
+in `loop-state.json` without re-running the test suite on an unchanged tree.
 Outside a git repo the fingerprint is a path/size/mtime walk of the tree (same exclusions).
 
 ## Config: `.llm/verify.json` (committed)
@@ -62,10 +65,14 @@ Outside a git repo the fingerprint is a path/size/mtime walk of the tree (same e
 ## Red -> repair loop
 
 1. `loop-state.py bump verify_repairs --scope <label>` - exit 3 -> escalate ([limits.md](limits.md)).
-2. Spawn `agentic-loop-fixer` with: the failing step names, the path `.llm/verify/last.json`, and
-   the failing tails verbatim, framed as findings `G1`, `G2`, … Instructions: fix the cause; never
-   delete, skip or weaken tests or lint rules to get green (no skip markers, no `nolint`/`noqa`/
-   `eslint-disable`, no loosened assertions, no edits to `.llm/verify.json`).
+2. Spawn `agentic-loop-fixer` with **paths and step names only** (do **not** read `.llm/verify/last.json`
+   tails or `.llm/verify/*.log` into the orchestrator's context):
+   - failing step names from `verify-gate.py run` stdout, framed as `G1: <step> (<reason>)`, `G2: …`;
+   - the path `.llm/verify/last.json` (the fixer opens `last.json` and the failing `.log` files itself);
+   - `PLAN_FILE_PATH` (if any) so it respects Constraints.
+   Instructions (preloaded in `agentic-loop-fixer`): fix the cause; never delete, skip or weaken
+   tests or lint rules to get green (no skip markers, no `nolint`/`noqa`/`eslint-disable`, no
+   loosened assertions, no edits to `.llm/verify.json`).
 3. `verify-gate.py run --label <label>`.
 4. Green -> continue. Red -> back to 1.
 

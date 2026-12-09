@@ -44,9 +44,10 @@ ALLOWED_REVIEWERS = {
     "smells", "external", "critical", "critical-quality", "critical-implementation",
 }
 ALLOWED_SUBAGENTS = {
-    "agentic-loop-plan-review", "agentic-loop-quality", "agentic-loop-implementation",
-    "agentic-loop-testing", "agentic-loop-documentation", "agentic-loop-simplification",
-    "agentic-loop-fixer", "agentic-loop-external-review",
+    "agentic-loop-bootstrap", "agentic-loop-plan-review", "agentic-loop-implementer",
+    "agentic-loop-quality", "agentic-loop-implementation", "agentic-loop-testing",
+    "agentic-loop-documentation", "agentic-loop-simplification", "agentic-loop-smells",
+    "agentic-loop-fixer", "agentic-loop-external-review", "agentic-loop-docs",
     "general-purpose", "Explore", "Plan", "claude-code-guide", "statusline-setup", "subagent",
 }
 ALLOWED_TOOLS = {

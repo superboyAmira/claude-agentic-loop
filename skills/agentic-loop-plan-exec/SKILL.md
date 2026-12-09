@@ -15,11 +15,13 @@ track progress and run the verify gate. Inspired by
 [cc-thingz planning:exec](https://github.com/umputun/cc-thingz). Adapted for the Claude Code
 `Agent` tool.
 
-## Model
+## Model & subagent isolation
 
 Agentic-loop **step 4 and 4.5**. The parent does not need the `planner` model here; the
-`executor` model is enough. Task implementers: `Agent` tool, `subagent_type: general-purpose`,
-`model: <executor>`. Fixer: `subagent_type: agentic-loop-fixer`. Roles resolve in
+`executor` model is enough. Prefer the pinned **`agentic-loop-implementer`** subagent (`Agent` tool,
+`subagent_type: agentic-loop-implementer`; fallback if unavailable: `subagent_type: general-purpose`,
+`model: <executor>` + [references/task-prompt.md](references/task-prompt.md)). Fixer:
+`subagent_type: agentic-loop-fixer`. Roles resolve in
 `~/.claude/skills/agentic-loop/references/model-routing.md`.
 After tasks and a green gate, hand off to the `agentic-loop-review` skill.
 
@@ -46,8 +48,10 @@ L=~/.claude/agentic-loop/bin
 
 ### 1. Resolve plan and state
 
-Read the plan. Count `### Task N:` / `### Iteration N:` sections. If `.llm/loop-state.json`
-is missing (standalone run), `python3 $L/loop-state.py init --session <plan stem> --entry from-plan`.
+Locate the plan. Read its header + `## Constraints` + `## Verification`, and locate `### Task N:` /
+`### Iteration N:` headings via `Grep` (avoid re-reading the entire file repeatedly when plans are
+long). If `.llm/loop-state.json` is missing (standalone run),
+`python3 $L/loop-state.py init --session <plan stem> --entry from-plan`.
 `loop-state.py set --plan <path>`; `loop-state.py step 4 in_progress`.
 No `.llm/verify.json` -> `verify-gate.py init` and confirm the steps with the user before task 1.
 
@@ -77,44 +81,54 @@ branch, start time). Append short phase notes as you go. No logs - they live in 
 Repeat until no `[ ]` remain in any Task section:
 
 1. `loop-state.py bump task_loop_iterations --scope 4` (exit 3 -> escalate)
-2. Re-read the plan file; find the first Task section with remaining `[ ]`
+2. Locate the first Task section with remaining `- [ ]` via `Grep` (line numbers) and `Read` **only
+   that task's section** (`offset`/`limit`) — do not re-read already-completed `[x]` tasks into the
+   parent context
 3. Announce to the user: task title + unchecked items
-4. Spawn **one** `Agent` subagent (`general-purpose`, `model: <executor>`) with the prompt from
-   [references/task-prompt.md](references/task-prompt.md), filled per the context rules below
+4. Spawn **one** fresh **`agentic-loop-implementer`** subagent (`subagent_type: agentic-loop-implementer`;
+   fallback: `general-purpose`, `model: <executor>` + [references/task-prompt.md](references/task-prompt.md))
+   carrying only the compact inputs per the context rules below
 5. Wait for it to finish before starting the next
-6. **Gate:** `python3 $L/verify-gate.py run --label 4`
-7. Task done = its checkboxes are all `[x]` **and** the gate is green. Otherwise:
+6. **Gate:** `python3 $L/verify-gate.py run --label 4` (reads compact JSON stdout only — never open
+   `.llm/verify/*.log` in the parent)
+7. Task done = its checkboxes in that section are all `[x]` **and** the gate is green. Otherwise:
    - `loop-state.py bump task_retries --scope task-N` (exit 3 -> escalate per limits.md)
-   - fresh subagent, same task, with `RETRY_NOTES` = what failed (unchecked items and/or the
-     failing gate steps + their tails from `.llm/verify/last.json`) and what the previous
-     attempt changed (`git diff --stat`). An identical prompt is not a retry.
+   - fresh `agentic-loop-implementer`, same task, with `RETRY_NOTES` = unchecked items, failing
+     gate step names + reasons from `verify-gate.py` stdout, the path `.llm/verify/last.json` (the
+     subagent opens `last.json` itself — **do not** read/paste 60-line tails in the parent), and
+     `git diff --stat`. An identical prompt is not a retry.
    - Exception: the task's checkboxes say `(fails until Task M)` and only the tests that task
      introduced fail -> record `loop-state.py open add --step 4 --severity MINOR "red by design until Task M"`,
      continue; close it when Task M's gate is green.
 8. One line to the user + `progress.md`: `Task N completed (gate green)` (or the failure)
 
-**The orchestrator must not** implement, debug, or fix code itself. Retry with a fresh
-subagent and pass the error details.
+**The orchestrator must not** implement, debug, fix code, or read source diffs / verify logs itself.
+Retry with a fresh subagent and pass the compact diagnosis + paths.
 
 ### Context rules for task subagents
 
 From `~/.claude/skills/agentic-loop/references/context-discipline.md`:
 
-- Every task gets a **fresh** subagent. Its prompt carries only: the plan path + this task's
-  section, the plan's Constraints section, the `.llm/manifest.json` entries matching the task's
-  Files block (by path or tags), project rule files by path, and retry notes.
-- Never paste chat history, brainstorm/planning transcripts, other tasks' diffs, or full logs.
+- Every task gets a **fresh** `agentic-loop-implementer`. Pass only: `PLAN_FILE_PATH` + this task's
+  section (or line range), the plan's `Constraints` section, `.llm/manifest.json` entries matching
+  the task's `Files:` block (by path or tags), project rule paths (`CLAUDE.md`, `AGENTS.md`,
+  `.claude/rules/`), verify step commands, `PROGRESS_FILE`, and `RETRY_NOTES` (retries only).
+- Never paste chat history, brainstorm/planning transcripts, other tasks' diffs, or verify logs.
 - The subagent returns at most ~15 lines; details go to `progress.md` and the plan checkboxes.
 
 ### 6. Step 4.5 - Verify gate (blocking)
 
-When all task checkboxes are done: `loop-state.py step 4 done`, Stage report, then
-`loop-state.py step 4.5 in_progress` and `python3 $L/verify-gate.py run --label 4.5`.
+When all task checkboxes are done: `loop-state.py step 4 done`, emit **one** Stage report for Step 4,
+then `loop-state.py step 4.5 in_progress` and run `python3 $L/verify-gate.py check --label 4.5`
+(fast-path when the final task's full gate run is already green on the exact same tree fingerprint);
+if `check` exits non-zero, run `python3 $L/verify-gate.py run --label 4.5`.
 
-- Green -> `loop-state.py step 4.5 done`, Stage report, go to reviews.
+- Green -> `loop-state.py step 4.5 done`, Stage report (check `context:` — Step 4.5 -> Step 5 is a
+  natural cut point for `/compact` or fresh-session `resume` before reviews), go to reviews.
 - Red -> repair loop from `~/.claude/skills/agentic-loop/references/verify-gate.md`:
-  `bump verify_repairs --scope 4.5` -> `agentic-loop-fixer` with the failing tails as `G1…Gn`
-  -> re-run the gate. Exit 3 from `bump` -> escalate. **Step 5 never starts on red.**
+  `bump verify_repairs --scope 4.5` -> `agentic-loop-fixer` with failing step names as `G1…Gn` +
+  path `.llm/verify/last.json` (do not paste raw tails in the parent) -> re-run the gate. Exit 3
+  from `bump` -> escalate. **Step 5 never starts on red.**
 
 ### 7. Reviews
 
@@ -149,5 +163,7 @@ parallel fan-out is reserved for independent, read-only work (the step 5 reviewe
 
 ## Telemetry
 
-After each completed plan task, after step 4.5, and after the review handoff, emit a Stage
-report: `~/.claude/skills/agentic-loop/references/stage-report.md`.
+Emit a one-line task completion note after each task, and a full **Stage report** once when Step 4
+completes (or blocks/pauses), after Step 4.5, and after each review step:
+`~/.claude/skills/agentic-loop/references/stage-report.md`. Do **not** print a full Stage report
+block after every individual plan task — that bloats the parent context on multi-task plans.

@@ -5,10 +5,10 @@ not ask questions.
 
 ## Inputs
 
-- Findings (verbatim, each with an ID such as `Q2`, `T1`, `X3`, or `G1` for a failing gate step):
+- Findings (verbatim one-liners, each with an ID such as `Q2`, `T1`, `X3`, or `G1: <step>` for a failing gate step):
 {{FINDINGS_LIST}}
 - Findings already rejected earlier in this phase (do not reopen): {{REJECTED}}
-- Gate results (gate repairs): `.llm/verify/last.json` and the logs it points to
+- Gate results (gate repairs): open `.llm/verify/last.json` (and `.llm/verify/<step>.log` only if the 60-line tail in `last.json` is insufficient) directly — the orchestrator passes paths, not pasted logs
 - Plan (if any): {{PLAN_FILE_PATH}} - respect its Constraints section
 - Default branch: {{DEFAULT_BRANCH}}
 

@@ -34,28 +34,33 @@ agent's `effort:` frontmatter line, when absent the agent gets no `effort:` line
 ## Agent map
 
 ```text
+agentic-loop-bootstrap        -> cheap
 agentic-loop-plan-review      -> plan-reviewer
+agentic-loop-implementer      -> executor
 agentic-loop-quality          -> reviewer
 agentic-loop-implementation   -> reviewer
 agentic-loop-testing          -> reviewer
 agentic-loop-documentation    -> reviewer
 agentic-loop-simplification   -> reviewer
+agentic-loop-smells           -> reviewer
 agentic-loop-fixer            -> executor
 agentic-loop-external-review  -> external-reviewer
+agentic-loop-docs             -> cheap
 ```
 
 ## Steps -> roles
 
 | Steps | Role | Mechanism |
 |-------|------|-----------|
-| **-1** | `cheap` | `Agent` tool, `subagent_type: general-purpose`, `model: <cheap>` - or inline if the parent already runs `<cheap>` |
+| **-1** | `cheap` | `agentic-loop-bootstrap` (pinned) — **always** in a subagent for context isolation, never inline |
 | **0-2** | `planner` | Parent. The user runs `/model <planner>`; the loop asks for it at Step 0 |
 | **3** | `plan-reviewer` | `agentic-loop-plan-review` (pinned) |
-| **4** | `executor` | `general-purpose` implementers with `model: <executor>`; `agentic-loop-fixer` (pinned) |
-| **4.5** | - | `verify-gate.py`: no model involved |
-| **5-6, 8** | `reviewer` (+ `executor` fixer) | `agentic-loop-{quality,implementation,testing,documentation,simplification}`; smells = `general-purpose` with `model: <reviewer>` |
+| **4** | `executor` | `agentic-loop-implementer` (pinned, one fresh subagent per task); `agentic-loop-fixer` (pinned) |
+| **4.5** | - | `verify-gate.py`: no model involved (`agentic-loop-fixer` only on red repair) |
+| **5-6, 8** | `reviewer` (+ `executor` fixer) | `agentic-loop-{quality,implementation,testing,documentation,simplification,smells}` (all pinned) |
 | **7** | `external-reviewer` | `agentic-loop-external-review` (pinned) |
-| **9-10** | `cheap` | Parent (`agentic-loop-docs-pr`) |
+| **9** | `cheap` | `agentic-loop-docs` (pinned) for docs pass & PR draft; parent runs gate check, user confirmation, push & `gh pr create` |
+| **10** | - | Parent handoff + `loop-state.py done` + `telemetry-report.py record-loop` |
 
 When a skill says `model: <executor>`, the subagent should run the model the Role map gives for
 that role. The `model` argument of the `Agent` tool takes aliases only (`opus`, `sonnet`, `haiku`,
@@ -74,6 +79,11 @@ that role. The `model` argument of the `Agent` tool takes aliases only (`opus`, 
 | **Subagents (`Agent` tool)** | **Yes** | `model` in `~/.claude/agents/*.md` frontmatter (alias, full model ID or `inherit`), or the `model` arg to the `Agent` tool (aliases only: `opus`, `sonnet`, `haiku`, `fable`). |
 | **Effort** | **Pinned agents only** | `effort:` in `~/.claude/agents/*.md` frontmatter (`low` / `medium` / `high` / `xhigh` / `max` or an integer). The `Agent` tool call has no effort argument; the parent's effort is the user's session setting. |
 | **Context window** | **No** | No per-call context-window knob for subagents. |
+
+A running session keeps the agent definitions it loaded at start: after `check-models.py --fix` and
+`./install.sh`, pinned agents change model only in a new session. Until then, pass the `model`
+argument of the `Agent` tool (it overrides the frontmatter) and check the model in the Stage report
+(`models_subagents`).
 
 ## Step 7 external-review caveat
 
@@ -105,7 +115,8 @@ Exceptions: `skip model gate`, `from-plan`, `review-only`, `resume` past step 2,
 | Optional `Agent` on the `planner` model only, synthesized in the parent | Parallel research subagents on smaller models during 0-2 |
 | `agentic-loop-plan-review` at step 3 | — |
 
-Step **-1** is the exception: markup bootstrap may use a `cheap` subagent.
+Step **-1** is the exception: markup bootstrap **must** run in `agentic-loop-bootstrap` (`cheap`) so
+repo scanning stays out of the parent context.
 
 If a role's model is unavailable, announce the fallback and use the other model of the Role map
 (`claude-opus-5-5` <-> `claude-fable-5-1`); only if both are unavailable, go down a tier.

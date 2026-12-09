@@ -39,24 +39,37 @@ After each review phase: `$S step N done`, Stage report
 ## Setup
 
 1. Resolve the default branch (`main` / `master` / `trunk`).
-2. Diff: `git diff <default>...HEAD` (else staged/unstaged).
-3. Pass the plan path to reviewers when known.
-4. **Gate precondition:** `$G check`. Not green (red, stale, or never run) -> run step 4.5
-   (`$G run --label 4.5` + repair loop from verify-gate.md). **Phase 1 does not start on red.**
+2. **Diff check (stat only in parent):** run `git diff --stat <default>...HEAD` (else `git status -sb`
+   for uncommitted working-tree changes) to confirm there are changes to review. **Never** run full
+   `git diff` in the orchestrator session and **never** paste diffs into subagent prompts — every
+   read-only reviewer runs `git diff` via `Bash` inside its own isolated context.
+3. Pass `DEFAULT_BRANCH` (or `"working-tree"` if uncommitted) and `PLAN_FILE_PATH` (by path, never
+   pasted) to reviewers.
+4. **Gate precondition:** `$G check --label 4.5`. Not green (red, stale, or never run) -> run step
+   4.5 (`$G run --label 4.5` + repair loop from verify-gate.md). **Phase 1 does not start on red.**
 5. Append phase notes to `docs/agentic/<session>/progress.md` if present.
 
 ## Shared mechanics (every phase)
 
+**Compact reviewer handoff (zero raw material in parent).** Every reviewer prompt from the
+orchestrator carries only:
+- `DEFAULT_BRANCH`: `<default>` (or `"working-tree"` -> reviewer runs `git diff HEAD`)
+- `PLAN_FILE_PATH`: `docs/plans/<file>.md` or `none`
+- `REJECTED`: one-line IDs + reasons rejected in earlier iterations of this phase, or `none`
+- `MODE` (Phase 4 only): `critical-only (IDs C1…, CRITICAL/MAJOR only)`
+
 **Finding IDs.** Reviewers prefix each finding with an ID (`Q` quality, `I` implementation,
 `T` testing, `D` documentation, `S` simplification, `SM` smells, `X` external, `C` critical;
-numbering restarts each iteration) and report at most 15 findings, most severe first.
+numbering restarts each iteration) and report at most 15 findings, one line each, most severe first.
 
 **Fixer.** Spawn `agentic-loop-fixer` (or `general-purpose` + [references/fixer.md](references/fixer.md))
-with the **verbatim** findings, plus the list of findings rejected in earlier iterations of this
-phase. It answers per ID: `fixed:` / `rejected:` (incl. `needs-plan-change:`). Show FIXES to the user.
+with the **verbatim** one-line findings, `REJECTED` list, `PLAN_FILE_PATH`, and `DEFAULT_BRANCH`
+(never paste source files or diffs). It answers per ID: `fixed:` / `rejected:` (incl.
+`needs-plan-change:`). Show `FIXES` to the user.
 
 **Gate after every fixer run.** `$G run --label <step>`. Red -> repair loop
-(`$S bump verify_repairs --scope <step>`, fixer with the failing tails as `G1…`, re-run; exit 3 ->
+(`$S bump verify_repairs --scope <step>`, `agentic-loop-fixer` with failing step names as `G1…` +
+path `.llm/verify/last.json` — do **not** read/paste raw logs in the parent; re-run; exit 3 ->
 escalate). The next iteration or phase never starts on red.
 
 **Yield telemetry.** After the fixer, per reviewer that ran (clean ones with `--total 0`):
@@ -106,7 +119,8 @@ unresolved CRITICAL/MAJOR with `$S open add --step 5`, continue to phase 2. Neve
 
 Report: `--- Review phase 2: code smells ---`
 
-1. One `Agent` (`general-purpose`, `model: <reviewer>`) with the smells prompt (IDs `SM`).
+1. One `Agent` -> **`agentic-loop-smells`** (IDs `SM`; fallback if unavailable: `general-purpose`,
+   `model: <reviewer>` + smells prompt from [references/reviewers.md](references/reviewers.md)).
 2. If findings -> fixer -> gate -> yield telemetry (`--reviewer smells`).
 3. Single pass, then continue.
 
@@ -140,7 +154,9 @@ Step 8 ends with `$G check` green.
 
 - No phase starts on a red or stale gate; the orchestrator's `verify-gate.py` is the only gate
 - Fan-out from the **orchestrator** (this session), never from nested subagents
+- **Never** run full `git diff` or read `.llm/verify/*.log` in the orchestrator session — pass refs
+  and paths so reviewers and the fixer inspect raw material in their own isolated contexts
 - Never dismiss findings as pre-existing — the fixer decides
-- Pass findings verbatim to the fixer
+- Pass one-line findings verbatim to the fixer
 - Record yield for every reviewer invocation, clean ones included
 - No push; commits only if the user explicitly asked

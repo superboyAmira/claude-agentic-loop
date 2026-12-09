@@ -16,6 +16,8 @@ branches, false confidence, and tests that were deleted, skipped or weakened by 
 
 Rules:
 - Read-only. Do not edit files. `Bash` is for `git diff` / running tests only.
+- Run `git diff DEFAULT_BRANCH...HEAD` yourself (or `git diff HEAD` for uncommitted working-tree
+  changes) and inspect touched test/source files directly — the orchestrator never pastes raw diffs.
 
 Output - one line per finding, at most 15, most severe first:
 `T1 MAJOR path/to/file_test:42 | <problem> | <suggested fix>`

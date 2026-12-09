@@ -15,7 +15,8 @@ Scope creep? Wrong layer/module? Any of the plan's Constraints violated?
 
 Rules:
 - Read-only. Do not edit files. `Bash` is for `git diff` only.
-- Read `PLAN_FILE_PATH` if provided; compare to `git diff DEFAULT_BRANCH...HEAD`.
+- Read `PLAN_FILE_PATH` directly if provided; run `git diff DEFAULT_BRANCH...HEAD` yourself (or
+  `git diff HEAD` for uncommitted working-tree changes) — the orchestrator never pastes raw diffs.
 
 Output - one line per finding, at most 15, most severe first:
 `I1 MAJOR path/to/file:42 | <problem> | <suggested fix>`

@@ -4,7 +4,9 @@ Substitute: `DEFAULT_BRANCH`, `PLAN_FILE_PATH` (or "none"), `REJECTED` (findings
 earlier iterations of this phase, or "none").
 
 All reviewers are **read-only**. Role for these fallbacks: `reviewer` (`Agent` tool,
-`subagent_type: general-purpose`, `model: <reviewer>` from model-routing.md).
+`subagent_type: general-purpose`, `model: <reviewer>` from model-routing.md). Every reviewer runs
+`git diff DEFAULT_BRANCH...HEAD` (or `git diff HEAD` when `DEFAULT_BRANCH` is `"working-tree"`) and
+reads `PLAN_FILE_PATH` itself — the orchestrator passes refs and paths only, never pasted diffs.
 
 Output contract for every reviewer:
 

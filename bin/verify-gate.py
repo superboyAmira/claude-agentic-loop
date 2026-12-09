@@ -5,7 +5,7 @@
   verify-gate.py run [--label 4.5] [--only build,test]
                                          run them; write .llm/verify/last.json (partial runs:
                                          partial.json) + per-step logs
-  verify-gate.py check                   green only if the last run passed AND the tree is unchanged
+  verify-gate.py check [--label 4.5]     green only if the last run passed AND the tree is unchanged
   verify-gate.py show                    print the config in effect
 
 Exit codes: 0 green, 1 red or stale, 2 not configured / usage error.
@@ -277,6 +277,12 @@ def cmd_check(args, root: Path) -> int:
                        "last": last.get("fingerprint"), "current": current}
         else:
             verdict = {"ok": True, "at": last.get("at"), "label": last.get("label")}
+            if args.label:
+                _update_loop_state(root, {
+                    "status": "pass", "at": now_iso(),
+                    "fingerprint": last.get("fingerprint"), "failed": [],
+                }, args.label)
+                verdict["recorded_gate"] = f"verify@{args.label}"
     print(json.dumps(verdict))
     return 0 if verdict["ok"] else 1
 
@@ -301,7 +307,9 @@ def main() -> int:
     p.add_argument("--label", help="loop step this run gates, e.g. 4.5 (recorded in loop-state + telemetry)")
     p.add_argument("--only", help="comma-separated step names (partial run -> partial.json; never satisfies `check`)")
     p.set_defaults(fn=cmd_run)
-    sub.add_parser("check").set_defaults(fn=cmd_check)
+    p_chk = sub.add_parser("check")
+    p_chk.add_argument("--label", help="stamp verify@<label>=pass in loop-state when already fresh & green")
+    p_chk.set_defaults(fn=cmd_check)
     sub.add_parser("show").set_defaults(fn=cmd_show)
     args = ap.parse_args()
     root = project_root(Path(args.root) if args.root else None)

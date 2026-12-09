@@ -127,14 +127,18 @@ those lines from the role map, and `check-models.py` fails if anything else name
 
 | Agent | Role | Job |
 |-------|------|-----|
-| `agentic-loop-plan-review` | `plan-reviewer` | step 3 - plan quality gate |
+| `agentic-loop-bootstrap` | `cheap` | step -1 - isolated repo scan, `.llm/manifest.json`, `.llm/verify.json`, `.gitignore` |
+| `agentic-loop-plan-review` | `plan-reviewer` | step 3 - plan quality gate (distilled findings + verdict) |
+| `agentic-loop-implementer` | `executor` | step 4 - implements one plan task in a fresh context |
 | `agentic-loop-quality` | `reviewer` | review - best practices |
 | `agentic-loop-implementation` | `reviewer` | review - conformance to plan |
 | `agentic-loop-testing` | `reviewer` | review - coverage / edge cases |
 | `agentic-loop-documentation` | `reviewer` | review - comments / docstrings |
 | `agentic-loop-simplification` | `reviewer` | review - redundancy / YAGNI |
+| `agentic-loop-smells` | `reviewer` | step 6 - project conventions / code smells |
 | `agentic-loop-fixer` | `executor` | applies confirmed findings, repairs a red gate |
 | `agentic-loop-external-review` | `external-reviewer` | step 7 - adversarial fresh-context pass |
+| `agentic-loop-docs` | `cheap` | step 9 - isolated docs pass, manifest update & PR body draft |
 
 ## Differences from the Cursor original
 
@@ -239,7 +243,7 @@ claude-agentic-loop/
 │   ├── agentic-loop-plan-exec/SKILL.md + references/task-prompt.md
 │   ├── agentic-loop-review/SKILL.md + references/{reviewers,fixer}.md
 │   └── agentic-loop-docs-pr/SKILL.md
-├── agents/agentic-loop-*.md          (8 subagents)
+├── agents/agentic-loop-*.md          (12 subagents)
 ├── bin/
 │   ├── verify-gate.py                (deterministic build/lint/test gate)
 │   ├── loop-state.py                 (checkpoint, caps, resume)

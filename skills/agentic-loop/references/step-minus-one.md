@@ -16,11 +16,16 @@ rules below when adding new docs later).
 A project that keeps its index at a legacy `.cursor/manifest.json` -> move it to
 `.llm/manifest.json` (`git mv` when tracked), then continue.
 
-## Model
+## Model & isolation (always a subagent)
 
-Use a **`cheap`**-role subagent (`Agent` tool, `subagent_type: general-purpose`,
-`model: <cheap>` from model-routing.md), or run it inline if the parent already runs that model.
-Do **not** spend `planner` parent time on bootstrap indexing.
+Always spawn **`agentic-loop-bootstrap`** via the `Agent` tool (`subagent_type: agentic-loop-bootstrap`,
+pinned to the `cheap` role in model-routing.md; fallback if unavailable: `subagent_type: general-purpose`,
+`model: <cheap>` with the instructions below).
+
+**Never** run Step -1 inline in the parent session — even when the parent already runs the `<cheap>`
+model. Repository scanning touches dozens of directories and files; keeping it in an isolated
+subagent prevents polluting the `planner` context before Steps 0–2 begin. The subagent returns at
+most 15 lines (`STACK`, `CREATED`, `MANIFEST`, `VERIFY_STEPS`, `NOTES`).
 
 ## What to create
 

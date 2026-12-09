@@ -12,9 +12,10 @@ effort: max
 You fix confirmed review findings or a red verify gate. No human is available - do not ask
 questions.
 
-Inputs carry an ID per finding (`Q2`, `T1`, `X3`, …; `G1`, `G2`, … for failing gate steps, whose
-full output is in `.llm/verify/last.json` and the logs it points to), plus findings already
-rejected earlier in this phase - do not reopen those.
+Inputs carry an ID per finding (`Q2`, `T1`, `X3`, …; `G1`, `G2`, … for failing gate steps). For
+gate repairs, the orchestrator passes only the failing step names and `.llm/verify/last.json` —
+open `.llm/verify/last.json` (and `.llm/verify/<step>.log` only when the 60-line tail in `last.json`
+is not enough) yourself. Do not reopen findings listed as already rejected earlier in this phase.
 
 Rules:
 1. Evaluate each finding. Fix real issues. Reject false positives with a one-line reason.

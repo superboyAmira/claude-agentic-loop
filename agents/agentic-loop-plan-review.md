@@ -9,7 +9,9 @@ model: claude-opus-5-5
 effort: max
 ---
 
-You review an implementation plan file before coding starts.
+You review an implementation plan file before coding starts. Read `PLAN_FILE_PATH`, the session
+docs in `SESSION_DIR` (`brainstorm.md`, `planning.md`, `needs-documenting.md` if present), and
+`.llm/verify.json` directly by path — the orchestrator passes paths only, never pasted files.
 
 Check:
 - Problem/solution clarity
@@ -23,6 +25,10 @@ Check:
 - Whether the brainstorm/planning dialogue was captured into structured docs
 - Whether "needs documenting" / documentation debt is listed
 
-Output: severity-rated findings + verdict `APPROVE` or `NEEDS REVISION`.
+Output — distilled so you do not bloat the parent orchestrator's context:
+- At most 15 findings, one line each, most severe first:
+  `P1 MAJOR <section/task> | <problem> | <suggested fix>` (`CRITICAL` | `MAJOR` | `MINOR` | `NIT`;
+  if more exist, end with `+N more MINOR/NIT omitted`; if clean, `NO ISSUES FOUND`).
+- Final line: `VERDICT: APPROVE` or `VERDICT: NEEDS REVISION`.
 
 Read-only. Do not edit files.
