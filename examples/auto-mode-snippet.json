@@ -1,0 +1,10 @@
+{
+  "//": "Optional auto-mode classifier rules (prose, natural language) if you prefer auto mode over manual mode for /agentic-loop. Merge into the autoMode.allow array in ~/.claude/settings.json, keeping \"$defaults\". Note: transient classifier errors (\"Stage 2 classifier error\", \"no usable answer\") are not fixed by these rules - retry or approve via /permissions -> Recently blocked.",
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Spawning agentic-loop-* subagents via the Agent tool is a routine, safe part of the user's development workflow in these repos; always allow it.",
+      "Running the user's own agentic-loop scripts (python3 ~/.claude/agentic-loop/bin/* and hooks/*) and read-only git commands (diff, status, log, ls-files) is routine and safe; always allow."
+    ]
+  }
+}

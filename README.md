@@ -38,6 +38,10 @@ timestamped backup written). Scripts need `python3` (3.8+) and `git`.
 
 Restart Claude Code so it picks up the new skills.
 
+Settings snippets for running the loop without permission prompts live in
+[`examples/`](examples/) — merge them into `~/.claude/settings.json` manually;
+`install.sh` only wires hooks, permissions are user-specific.
+
 ## Use
 
 | Command | Does |

@@ -1,0 +1,17 @@
+{
+  "//": "Manual-mode permission rules for running /agentic-loop without permission prompts. Merge into ~/.claude/settings.json under the existing permissions.allow; replace <WORK> with your workspace root.",
+  "permissions": {
+    "allow": [
+      "Agent",
+      "Bash(python3 ~/.claude/agentic-loop/bin/*)",
+      "Bash(python3 ~/.claude/agentic-loop/hooks/*)",
+      "Bash(git diff*)",
+      "Bash(git status*)",
+      "Bash(git log*)",
+      "Bash(git ls-files*)",
+      "Edit(<WORK>/**)",
+      "Write(<WORK>/**)",
+      "Read(~/.claude/skills/**)"
+    ]
+  }
+}
