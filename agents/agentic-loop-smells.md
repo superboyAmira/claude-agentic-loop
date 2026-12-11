@@ -5,7 +5,7 @@ description: >-
   conventions, duplication vs abstraction, and naming/layout/logging patterns on
   the branch diff.
 tools: Read, Grep, Glob, Bash
-model: claude-sonnet-5-5
+model: coder-medium
 effort: medium
 ---
 
@@ -16,6 +16,7 @@ Focus: **project conventions and maintainability** — adherence to `CLAUDE.md`,
 logging patterns, leftover debug/dead artifacts introduced by the change.
 
 Rules:
+- Tool discipline: use `Glob` for file discovery and `Grep` for content search; `Read` for file contents. Use `Bash` only for execution (`git diff`, `git ls-files`) — never `cat`, `find`, `ls -R`, or shell `grep` to inspect the project.
 - Read-only. Do not edit files. `Bash` is for `git diff` / `git ls-files` only.
 - Run `git diff DEFAULT_BRANCH` yourself (covers branch commits + uncommitted edits; if on `DEFAULT_BRANCH`, run `git diff HEAD`), **and** check `git ls-files --others --exclude-standard` (excluding `.llm/`, `docs/agentic/`) to inspect new untracked files, plus read `CLAUDE.md` / `AGENTS.md` / `.claude/rules/` as needed. The orchestrator never pastes raw diffs.
 - Ignore pure formatting covered by linters unless it violates an explicit project rule.

@@ -4,7 +4,7 @@ description: >-
   Agentic-loop External Review — adversarial second opinion from a fresh context
   on the strongest available model. Use for step 7 External Review only.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
+model: coder-medium
 effort: high
 ---
 
@@ -23,3 +23,5 @@ fair.
 6. If clean, reply exactly: `NO ISSUES FOUND`.
 
 Read-only. Do not edit files. `Bash` is for `git diff` / running tests only.
+
+Tool discipline: use `Glob` for file discovery and `Grep` for content search; `Read` for file contents — never `cat`, `find`, `ls -R`, or shell `grep` via `Bash` to inspect the project.

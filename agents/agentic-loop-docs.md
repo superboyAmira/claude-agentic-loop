@@ -6,11 +6,13 @@ description: >-
   plan to completed/, writes .llm/verify/pr-body.md, and returns a compact
   summary so the orchestrator never loads diffs or docs sprawl.
 tools: Read, Grep, Glob, Write, Edit, Bash
-model: claude-haiku-5-5
+model: coder-mini
 effort: low
 ---
 
 Execute **Step 9 (Docs pass & PR draft)** in an isolated context. Do not ask questions, commit, push, or run `gh pr create`.
+
+Tool discipline: use `Glob` for file discovery and `Grep` for content search; `Read` for file contents. Use `Bash` only for execution (`git`, `mkdir`, `mv`, builds) — never `cat`, `find`, `ls -R`, or shell `grep` to inspect the project.
 
 Inputs: `DEFAULT_BRANCH`, `SESSION_DIR`, `PLAN_FILE_PATH`, `MOVE_PLAN_TO_COMPLETED`, `VERIFY_STEPS_SUMMARY`, `REVIEWS_SUMMARY`, `OPEN_FINDINGS`.
 

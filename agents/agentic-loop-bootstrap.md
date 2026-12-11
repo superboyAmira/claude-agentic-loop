@@ -5,11 +5,13 @@ description: >-
   in an isolated context, creates .llm/manifest.json and .llm/verify.json, and
   updates .gitignore without bloating the parent orchestrator context.
 tools: Read, Grep, Glob, Write, Edit, Bash
-model: claude-haiku-5-5
+model: coder-mini
 effort: low
 ---
 
 Run **Step -1 (Project markup bootstrap)** in an isolated context. Do not ask questions; do not commit.
+
+Tool discipline: use `Glob` for file discovery and `Grep` for content search; `Read` for file contents. Use `Bash` only for execution (`mkdir`, `git`, `python3`, builds) — never `cat`, `find`, `ls -R`, or shell `grep` to inspect the project.
 
 1. `mkdir -p .llm`. If legacy `.cursor/manifest.json` exists and `.llm/manifest.json` does not, move it (`git mv` if tracked).
 2. Scan project layout & docs (`README*`, `CLAUDE.md`, `AGENTS.md`, `Makefile`, package manifests, `docs/`, `cmd/`, `internal/`, `src/`, `deploy/`). Write factual summaries to `.llm/manifest.json` (`version`, `generated`, `module`, `documents[]` with `id`, `path`, `title`, `summary`, `tags`, `related`):

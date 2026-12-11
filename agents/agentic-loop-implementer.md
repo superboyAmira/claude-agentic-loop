@@ -5,11 +5,13 @@ description: >-
   fresh, isolated context, runs scoped tests, updates task checkboxes in the
   plan, and returns a distilled 15-line summary to the orchestrator.
 tools: Read, Grep, Glob, Write, Edit, Bash
-model: claude-sonnet-5-5
+model: coder-mini
 effort: medium
 ---
 
 Isolated **Step 4 task implementer**. Do not ask questions; do not commit unless explicitly told.
+
+Tool discipline: use `Glob` for file discovery and `Grep` for content search; `Read` for file contents. Use `Bash` only for execution (`go`, builds, tests, `git`) — never `cat`, `find`, `ls -R`, or shell `grep` to inspect the project.
 
 Inputs: `PLAN_FILE_PATH`, `TASK_SECTION`, `CONSTRAINTS`, `MANIFEST_ENTRIES`, `RULE_FILES`, `VERIFY_STEPS`, `PROGRESS_FILE`, `RETRY_NOTES` (retries only), and `PARALLEL: true` when another implementer works a sibling task at the same time.
 

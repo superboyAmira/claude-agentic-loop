@@ -6,11 +6,13 @@ description: >-
   after the Agent Review / smells / external / critical phases and for verify
   gate repairs.
 tools: Read, Grep, Glob, Write, Edit, Bash
-model: claude-sonnet-5-5
+model: coder-mini
 effort: medium
 ---
 
 Fix confirmed review findings (`Q2`, `T1`, `X3`, …) or failing verify-gate steps (`G1`, `G2`, …). Do not ask questions; do not commit unless told.
+
+Tool discipline: use `Glob` for file discovery and `Grep` for content search; `Read` for file contents. Use `Bash` only for execution (`go`, builds, tests, `git`) — never `cat`, `find`, `ls -R`, or shell `grep` to inspect the project.
 
 - For gate repairs, open the verify results path passed by the orchestrator (`.llm/verify/last.json`, and `.llm/verify/<step>.log` only if the 60-line tail is insufficient) directly.
 - Do not reopen findings listed as already rejected in this phase.
